@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import heapq
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
@@ -59,6 +60,67 @@ def apply_delta(
                 yield operation.key, operation.value
             state_item = next(state_it, _SENTINEL)
             operation = next(delta_it, _SENTINEL)
+
+
+def apply_deltas(
+    state: Iterable[tuple[bytes, bytes]],
+    deltas: Iterable[Iterable[DeltaOperation]],
+    *,
+    cancel_check: Callable[[], None] | None = None,
+) -> Iterator[tuple[bytes, bytes]]:
+    """Merge sorted DELTAs by key and chronological order in one BASE pass."""
+    streams = [iter(delta) for delta in deltas]
+    heap: list[tuple[bytes, int, DeltaOperation]] = []
+    consumed = 0
+
+    def checkpoint() -> None:
+        nonlocal consumed
+        consumed += 1
+        if cancel_check is not None and consumed % 16384 == 0:
+            cancel_check()
+
+    def advance(index: int) -> None:
+        op = next(streams[index], None)
+        if op is not None:
+            heapq.heappush(heap, (op.key, index, op))
+
+    for index in range(len(streams)):
+        checkpoint()
+        advance(index)
+
+    def resolve(key: bytes, value: bytes | None) -> bytes | None:
+        while heap and heap[0][0] == key:
+            checkpoint()
+            _, index, op = heapq.heappop(heap)
+            if op.kind == "delete":
+                if value is None:
+                    raise MergeError(f"DELTA deletes absent key {key!r}")
+                value = None
+            else:
+                assert op.value is not None
+                value = op.value
+            advance(index)
+        return value
+
+    for key, value in state:
+        checkpoint()
+        while heap and heap[0][0] < key:
+            pending_key = heap[0][0]
+            pending_value = resolve(pending_key, None)
+            if pending_value is not None:
+                yield pending_key, pending_value
+        if heap and heap[0][0] == key:
+            result = resolve(key, value)
+            if result is not None:
+                yield key, result
+        else:
+            yield key, value
+
+    while heap:
+        key = heap[0][0]
+        result = resolve(key, None)
+        if result is not None:
+            yield key, result
 
 
 @dataclass(frozen=True)

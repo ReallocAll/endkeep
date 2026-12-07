@@ -3,12 +3,14 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from endstone_endkeep.repository.progress import JobCancelled
 
 _FICLONE = 0x40049409
+_COPY_WRITEBACK_BYTES = 8 * 1024**2
 
 
 class CloneError(RuntimeError):
@@ -30,6 +32,25 @@ def _copy_reflink_or_bytes(source: Path, destination: Path, cancel_check: Callab
                 cloned = False
 
         if not cloned:
+            # The disposable clone needs no crash durability, but Linux's dirty
+            # file cache is charged to the worker cgroup. Bound writeback and
+            # release already-copied pages before a low memory limit is hit.
+            bounded_writeback = sys.platform == "linux"
+            offset = synced = 0
+
+            def drain() -> None:
+                nonlocal synced
+                if not bounded_writeback or offset == synced:
+                    return
+                os.fdatasync(destination_fd)
+                for fd in (source_fd, destination_fd):
+                    try:
+                        os.posix_fadvise(fd, synced, offset - synced, os.POSIX_FADV_DONTNEED)
+                    except OSError:
+                        # Cache advice is optional; writeback is not.
+                        pass
+                synced = offset
+
             while True:
                 if cancel_check is not None:
                     cancel_check()
@@ -42,6 +63,10 @@ def _copy_reflink_or_bytes(source: Path, destination: Path, cancel_check: Callab
                     if written <= 0:
                         raise OSError("short write while cloning raw snapshot")
                     view = view[written:]
+                offset += len(chunk)
+                if offset - synced >= _COPY_WRITEBACK_BYTES:
+                    drain()
+            drain()
     finally:
         os.close(destination_fd)
         os.close(source_fd)

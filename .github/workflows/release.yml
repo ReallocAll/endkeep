@@ -189,83 +189,80 @@ jobs:
         run: echo "Release commit and tag pushed; this workflow run will build and publish the assets."
 
   package:
-    name: Test & package
+    name: Test & package (${{ matrix.os }})
     if: needs.prepare.outputs.build == 'true'
     needs: prepare
-    runs-on: ubuntu-24.04
-
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.ref }}
           fetch-depth: 0
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.14"
-          enable-cache: true
-
-      - name: Install
+      - name: Set up test environment
         run: |
           uv venv .venv --python 3.14
-          .venv/bin/python -m ensurepip --upgrade
-          .venv/bin/python -m pip install --upgrade pip
-          .venv/bin/python -m pip install -e ".[dev]"
-
-      - name: Lint
-        run: .venv/bin/ruff check src tests tools
-
-      - name: Check formatting
-        run: .venv/bin/ruff format --check src tests tools
-
-      - name: Test
-        run: .venv/bin/python -m pytest
-
-      - name: Build assets
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            echo 'PYTHON=.venv/Scripts/python.exe' >> "$GITHUB_ENV"
+          else
+            echo 'PYTHON=.venv/bin/python' >> "$GITHUB_ENV"
+          fi
+      - run: uv pip install --python "$PYTHON" -e ".[dev]"
+      - name: Build native engine
+        uses: ./.github/actions/native-engine
+      - name: Lint, test and build assets
         run: |
-          .venv/bin/python -m build
-          .venv/bin/python tools/build_offline.py --output dist/endkeep-offline.py
-          cp requirements-offline.txt dist/requirements-offline.txt
-          (
-            cd dist
-            sha256sum *.whl endkeep-offline.py requirements-offline.txt > SHA256SUMS
-          )
-
-      - name: Wheel metadata smoke
+          "$PYTHON" -m ruff check src tests tools hatch_build.py
+          "$PYTHON" -m ruff format --check src tests tools hatch_build.py
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            export ENDKEEP_NATIVE_REPLAY="$(cygpath -w "$PWD/build/native-bundle/bin/endkeep-replay.exe")"
+            export ENDKEEP_NATIVE_BUNDLE="$(cygpath -w "$PWD/build/native-bundle")"
+          else
+            export ENDKEEP_NATIVE_REPLAY="$PWD/build/native-bundle/bin/endkeep-replay"
+            export ENDKEEP_NATIVE_BUNDLE="$PWD/build/native-bundle"
+          fi
+          "$PYTHON" -m pytest
+          "$PYTHON" -m build --wheel
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            uv pip install --python "$PYTHON" auditwheel
+            "$PYTHON" -m auditwheel repair --plat manylinux_2_34_x86_64 dist/*.whl -w build/repaired-wheels
+            rm dist/*.whl
+            mv build/repaired-wheels/*.whl dist/
+          fi
+          "$PYTHON" tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
+          mv build/endkeep-offline-*.zip dist/
+      - name: Clean package restore smoke
         run: |
-          uv venv /tmp/endkeep-wheel-smoke --python 3.14
-          /tmp/endkeep-wheel-smoke/bin/python -m ensurepip --upgrade
-          /tmp/endkeep-wheel-smoke/bin/python -m pip install --no-deps dist/*.whl
-          /tmp/endkeep-wheel-smoke/bin/python - <<'PY'
-          from importlib.metadata import metadata
-          package = metadata("endstone-endkeep")
-          assert package["Name"] == "endstone-endkeep"
-          print(package["Name"], package["Version"])
-          PY
-
-      - name: Standalone repository-only restore
-        run: |
-          .venv/bin/python tests/standalone_fixture.py /tmp/endkeep-fixture
-          uv venv /tmp/endkeep-offline-smoke --python 3.14
-          /tmp/endkeep-offline-smoke/bin/python -m ensurepip --upgrade
-          /tmp/endkeep-offline-smoke/bin/python -m pip install -r requirements-offline.txt
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo list
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-restored
-          test -f /tmp/endkeep-restored/level.dat
-          test -d /tmp/endkeep-restored/db
-
-      - name: Upload release-shaped artifact
-        uses: actions/upload-artifact@v7
+          "$PYTHON" tests/standalone_fixture.py build/fixture
+          uv venv build/wheel-smoke --python 3.14
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            SMOKE=build/wheel-smoke/Scripts/python.exe
+          else
+            SMOKE=build/wheel-smoke/bin/python
+          fi
+          uv pip install --python "$SMOKE" --no-deps dist/*.whl
+          uv pip install --python "$SMOKE" -r requirements-offline.txt tomlkit
+          "$PYTHON" tests/standalone_fixture.py build/controller-smoke --raw-only
+          "$SMOKE" tests/packaged_controller_smoke.py build/controller-smoke
+          "$SMOKE" -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
+          "$SMOKE" -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored
+          unzip -q dist/endkeep-offline-*.zip -d build/offline-smoke
+          "$SMOKE" build/offline-smoke/endkeep-offline.py --repo build/fixture/repo restore build/offline-restored --profile compact
+      - uses: actions/upload-artifact@v7
         with:
-          name: endkeep-release-${{ needs.prepare.outputs.version }}
+          name: endkeep-release-${{ needs.prepare.outputs.version }}-${{ matrix.os }}
           path: |
             dist/*.whl
-            dist/endkeep-offline.py
-            dist/requirements-offline.txt
-            dist/SHA256SUMS
+            dist/*.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -287,8 +284,12 @@ jobs:
       - name: Download assets
         uses: actions/download-artifact@v8
         with:
-          name: endkeep-release-${{ needs.prepare.outputs.version }}
+          pattern: endkeep-release-${{ needs.prepare.outputs.version }}-*
+          merge-multiple: true
           path: assets
+
+      - name: Generate combined checksums
+        run: cd assets && sha256sum *.whl *.zip > SHA256SUMS
 
       - name: Extract release notes
         shell: bash
@@ -322,6 +323,5 @@ jobs:
             --title "v$VERSION" \
             --notes-file /tmp/release-notes.md \
             assets/*.whl \
-            assets/endkeep-offline.py \
-            assets/requirements-offline.txt \
+            assets/*.zip \
             assets/SHA256SUMS

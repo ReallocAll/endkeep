@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 
 from endstone_endkeep.logical.format import iter_base, iter_delta
-from endstone_endkeep.logical.merge import apply_delta
+from endstone_endkeep.logical.merge import apply_deltas
 
 from .manifest import RepositoryManifest, SnapshotNode
 from .objects import ObjectStore
@@ -33,11 +33,11 @@ class RepositoryReader:
             base_stream = stack.enter_context(self.objects.open_logical(base.object))
             state = iter_base(base_stream)
 
-            for node in manifest.chain[1 : target_index + 1]:
-                delta_stream = stack.enter_context(self.objects.open_logical(node.object))
-                state = apply_delta(state, iter_delta(delta_stream), cancel_check=cancel_check)
-
-            yield from state
+            deltas = [
+                iter_delta(stack.enter_context(self.objects.open_logical(node.object)))
+                for node in manifest.chain[1 : target_index + 1]
+            ]
+            yield from apply_deltas(state, deltas, cancel_check=cancel_check)
 
     @staticmethod
     def _index_of(manifest: RepositoryManifest, snapshot: str) -> int:

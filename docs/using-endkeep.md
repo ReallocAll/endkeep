@@ -65,7 +65,7 @@ disk cannot protect against disk or host failure.
 
 ## Restoring a world
 
-Use `/backup export <id>` to create a separate restored world while Endstone
+Use `/backup export <id> [fast|balanced|compact]` to create a separate restored world while Endstone
 is running. To recover when the server cannot start, use the standalone restore
 tool. Neither method overwrites your active world.
 
@@ -73,16 +73,13 @@ Follow the [Recovery guide](recovery.md) before replacing a live world.
 
 ## Server shutdown and plugin reload
 
-On server shutdown, the worker cancels background work at a safe checkpoint and
-exits. An atomic commit already in progress finishes first; uncommitted RAW
-snapshots remain available for the next startup.
-This also applies after an unexpected server process exit. Unacknowledged
-results are recovered on the next startup.
+EndKeep cancels background repository work at a safe checkpoint when disabled.
+An atomic commit already in progress finishes first; uncommitted RAW snapshots
+remain available for the next startup. Reload does not wait for background
+repository work to finish on the server thread. The new instance waits for
+exclusive repository ownership before accepting repository operations.
 
-Plugin disable allows 15 seconds for a newly enabled instance to reconnect.
-Running repository jobs continue through the handoff. If the plugin stays
-unloaded, the worker safely cancels its job and exits.
-
-Startup briefly retries an unavailable worker. If it remains alive but cannot
-respond, EndKeep refuses a second writer. Check `backups/worker.log` and keep
-the backup directory intact.
+If the server exits unexpectedly, its native child stops and startup recovery
+checks the last committed generation. No separate Python service is required.
+If a previous version's worker still owns the repository, stop the old instance
+before retrying; never delete its lock file or backup data.

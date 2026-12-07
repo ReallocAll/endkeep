@@ -172,7 +172,7 @@ class EndKeepScheduler:
             return None
         if not self._dispatch(event):
             return None
-        # Keep the durable slot until the matching worker completion is handled.
+        # Keep the durable slot until the matching repository job completion is handled.
         return event
 
     def complete_pending(self, request_id: str) -> bool:

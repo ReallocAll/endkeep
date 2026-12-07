@@ -4,7 +4,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from endstone_endkeep.plugin import EndKeepPlugin
-from endstone_endkeep.worker.client import WorkerRequestIndeterminate
 
 SNAPSHOT = "20261006-163000"
 
@@ -28,7 +27,6 @@ class Repository:
     def __init__(self) -> None:
         self.mutations: list[tuple[str, str, int]] = []
         self.accepted = True
-        self.uncertain = False
 
     def plan_mutation(self, operation: str, snapshot: str) -> dict:
         return {
@@ -43,12 +41,10 @@ class Repository:
     def list_snapshots(self) -> dict:
         return {"generation": self.generation, "snapshots": []}
 
-    def detach(self) -> None:
+    def close(self) -> None:
         pass
 
     def start_mutation(self, operation: str, snapshot: str, *, expected_generation: int) -> bool:
-        if self.uncertain:
-            raise WorkerRequestIndeterminate("unknown outcome")
         if self.accepted:
             self.mutations.append((operation, snapshot, expected_generation))
         return self.accepted
@@ -61,6 +57,7 @@ class CommandHarness:
     on_command = EndKeepPlugin.on_command
 
     _close_runtime = EndKeepPlugin._close_runtime
+    _clear_pending_capture = EndKeepPlugin._clear_pending_capture
 
     def __init__(self) -> None:
         self._repository = Repository()
@@ -159,14 +156,3 @@ def test_confirm_busy_preserves_preview_and_retry_is_safe() -> None:
     harness._repository.accepted = True
     harness.on_command(sender, cmd, ["confirm"])
     assert harness._repository.mutations == [("rollover", SNAPSHOT, 7)]
-
-
-def test_indeterminate_outcome_requires_new_preview() -> None:
-    harness = CommandHarness()
-    sender = Sender("admin")
-    cmd = SimpleNamespace(name="backup")
-    harness.on_command(sender, cmd, ["delete", SNAPSHOT])
-    harness._repository.uncertain = True
-    harness.on_command(sender, cmd, ["confirm"])
-    assert "unknown outcome" in sender.errors[-1]
-    assert harness._pending_mutations.get("Sender:admin") is None

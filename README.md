@@ -10,20 +10,20 @@ without storing a complete world copy each time, and lets you restore an earlier
 
 Requires **Endstone 0.11** and **Python 3.12–3.15**.
 
-Download the plugin `.whl` from [Releases](https://github.com/ReallocAll/endkeep/releases/latest).
+Download the x86-64 plugin `.whl` matching your operating system from [Releases](https://github.com/ReallocAll/endkeep/releases/latest).
 Installation requires internet access.
 
 **Windows:** stop Endstone, activate the Python environment used to run it,
 and install the downloaded wheel (replace `VERSION` with its actual version):
 
 ```sh
-python -m pip install --upgrade "./endstone_endkeep-VERSION-py3-none-any.whl"
+python -m pip install --upgrade "./endstone_endkeep-VERSION-py3-none-win_amd64.whl"
 ```
 
 Remove any EndKeep wheel from `plugins/`, then restart Endstone.
 Use the same steps for updates.
 
-**Linux:** use the command above, or place the wheel in `plugins/` and restart
+**Linux (glibc 2.34 or newer):** use the command above with the Linux wheel, or place the wheel in `plugins/` and restart
 Endstone to install dependencies automatically.
 
 Python 3.15 currently requires compiler tools to build Zstandard.
@@ -83,7 +83,6 @@ For contributors:
 
 ## License
 
-EndKeep's source code is [MIT licensed](LICENSE). Its dependencies have separate
-terms. In particular, [Amulet-LevelDB](https://github.com/Amulet-Team/Amulet-LevelDB/blob/3.0.7a0/LICENSE)
-has restrictions affecting some commercial uses. Check the dependency license
-before using EndKeep on a commercial server.
+EndKeep's source code is [MIT licensed](LICENSE). The native engine is distributed
+with separate dependency license notices. Amulet's Python bindings are used only
+by development reference tests, not by the installed plugin or offline bundle.

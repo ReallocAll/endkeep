@@ -22,7 +22,7 @@ repository. These checks complement automated tests.
 
 ## Failure handling
 
-- Interrupt captures and worker operations at different stages; verify
+- Interrupt captures and background repository operations at different stages; verify
   restart recovery without losing committed snapshots.
 - Ensure failed integrity checks block destructive operations.
 - On Windows, verify file locking, junction handling and interrupted

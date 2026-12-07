@@ -144,6 +144,8 @@ class ObjectStore:
         self.compression_level = compression_level
         self.compression_threads = compression_threads
         self.fault_hook = fault_hook or (lambda _point: None)
+        self.adaptive_compression = False
+        self.native_inspect: Callable[..., tuple[str, str, int, int]] | None = None
 
     def prepare(self) -> None:
         repo_created = not self.repo_root.exists()
@@ -163,49 +165,80 @@ class ObjectStore:
 
         self.prepare()
         incoming = self.incoming_root / f"object-{uuid.uuid4().hex}.part"
+        threads = self.compression_threads
+        if self.adaptive_compression:
+            from .native_budget import available_memory, choose_compression_threads
+
+            threads = choose_compression_threads(self.compression_level, threads, available_memory())
         writer = ObjectWriter(
             incoming,
             level=self.compression_level,
-            threads=self.compression_threads,
+            threads=threads,
         )
         try:
             result = builder(writer)
             metadata = writer.finish()
-            self.fault_hook("after_object_fsync")
-            self.verify_path(incoming, metadata, cancel_check=cancel_check)
-
-            target = self.path_for(metadata.logical_sha256)
-            shard_created = not target.parent.exists()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.exists():
-                existing = self._inspect_path(target, cancel_check=cancel_check)
-                if existing[0] != metadata.logical_sha256 or existing[2] != metadata.logical_bytes:
-                    raise ObjectStoreError(
-                        "logical object path contains different logical content; refusing to overwrite immutable object"
-                    )
-                # Logical SHA256 is the object identity. A repository may outlive a
-                # zstd upgrade or compression-setting change, so byte-identical
-                # compressed frames are deliberately not required for reuse.
-                metadata = ObjectMetadata(
-                    logical_sha256=existing[0],
-                    compressed_sha256=existing[1],
-                    logical_bytes=existing[2],
-                    compressed_bytes=existing[3],
-                    codec="zstd",
-                    compression_level=metadata.compression_level,
-                )
-                incoming.unlink()
-            else:
-                os.rename(incoming, target)
-                self.fault_hook("after_object_rename")
-                self._fsync_directory(target.parent)
-                if shard_created:
-                    self._fsync_directory(self.objects_root)
-                self.fault_hook("after_object_dir_fsync")
-            return metadata, result
+            return self._publish(incoming, metadata, cancel_check=cancel_check), result
         except Exception:
             writer.abort()
             raise
+
+    def create_precompressed(
+        self,
+        builder: Callable[[Path], tuple[ObjectMetadata, _T]],
+        *,
+        cancel_check: Callable[[], None] | None = None,
+    ) -> tuple[ObjectMetadata, _T]:
+        """Build a compressed object privately; retain the existing verification and publication boundary."""
+        self.prepare()
+        incoming = self.incoming_root / f"object-{uuid.uuid4().hex}.part"
+        try:
+            metadata, result = builder(incoming)
+            with incoming.open("r+b") as source:
+                os.fsync(source.fileno())
+            return self._publish(incoming, metadata, cancel_check=cancel_check), result
+        finally:
+            incoming.unlink(missing_ok=True)
+
+    def _publish(
+        self,
+        incoming: Path,
+        metadata: ObjectMetadata,
+        *,
+        cancel_check: Callable[[], None] | None,
+    ) -> ObjectMetadata:
+        self.fault_hook("after_object_fsync")
+        self.verify_path(incoming, metadata, cancel_check=cancel_check)
+
+        target = self.path_for(metadata.logical_sha256)
+        shard_created = not target.parent.exists()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            existing = self._inspect_path(target, cancel_check=cancel_check)
+            if existing[0] != metadata.logical_sha256 or existing[2] != metadata.logical_bytes:
+                raise ObjectStoreError(
+                    "logical object path contains different logical content; refusing to overwrite immutable object"
+                )
+            # Logical SHA256 is the object identity. A repository may outlive a
+            # zstd upgrade or compression-setting change, so byte-identical
+            # compressed frames are deliberately not required for reuse.
+            metadata = ObjectMetadata(
+                logical_sha256=existing[0],
+                compressed_sha256=existing[1],
+                logical_bytes=existing[2],
+                compressed_bytes=existing[3],
+                codec="zstd",
+                compression_level=metadata.compression_level,
+            )
+            incoming.unlink()
+        else:
+            os.rename(incoming, target)
+            self.fault_hook("after_object_rename")
+            self._fsync_directory(target.parent)
+            if shard_created:
+                self._fsync_directory(self.objects_root)
+            self.fault_hook("after_object_dir_fsync")
+        return metadata
 
     def path_for(self, logical_sha256: str) -> Path:
         if len(logical_sha256) != 64 or any(ch not in "0123456789abcdef" for ch in logical_sha256):
@@ -228,11 +261,10 @@ class ObjectStore:
     def verify(self, metadata: ObjectMetadata, *, cancel_check: Callable[[], None] | None = None) -> None:
         self.verify_path(self.path_for(metadata.logical_sha256), metadata, cancel_check=cancel_check)
 
-    @classmethod
     def verify_path(
-        cls, path: Path, metadata: ObjectMetadata, *, cancel_check: Callable[[], None] | None = None
+        self, path: Path, metadata: ObjectMetadata, *, cancel_check: Callable[[], None] | None = None
     ) -> None:
-        actual = cls._inspect_path(path, cancel_check=cancel_check)
+        actual = self._inspect_path(path, cancel_check=cancel_check)
         expected = (
             metadata.logical_sha256,
             metadata.compressed_sha256,
@@ -242,8 +274,13 @@ class ObjectStore:
         if actual != expected:
             raise ObjectStoreError(f"object verification failed for {path}")
 
+    def _inspect_path(self, path: Path, *, cancel_check: Callable[[], None] | None = None) -> tuple[str, str, int, int]:
+        if self.native_inspect is not None:
+            return self.native_inspect(path, cancel_check)
+        return self._inspect_python(path, cancel_check=cancel_check)
+
     @staticmethod
-    def _inspect_path(path: Path, *, cancel_check: Callable[[], None] | None = None) -> tuple[str, str, int, int]:
+    def _inspect_python(path: Path, *, cancel_check: Callable[[], None] | None = None) -> tuple[str, str, int, int]:
         compressed_hasher = hashlib.sha256()
         logical_hasher = hashlib.sha256()
         compressed_bytes = 0

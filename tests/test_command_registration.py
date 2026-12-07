@@ -9,7 +9,8 @@ def test_backup_command_uses_each_enum_type_once() -> None:
         "/backup (verify)<action: EndKeepVerifyAction> (deep)[mode: EndKeepVerifyMode]",
         "/backup (maintenance)<action: EndKeepMaintenanceAction> (full)[mode: EndKeepMaintenanceMode]",
         "/backup (delete|rollover)<action: EndKeepMutationAction> <snapshot: str>",
-        "/backup (export)<action: EndKeepExportAction> <snapshot: str>",
+        "/backup (export)<action: EndKeepExportAction> <snapshot: str> "
+        "(fast|balanced|compact)[profile: EndKeepRestoreProfile]",
     ]
 
     joined = "\n".join(usages)
@@ -21,5 +22,6 @@ def test_backup_command_uses_each_enum_type_once() -> None:
         "EndKeepMaintenanceMode",
         "EndKeepMutationAction",
         "EndKeepExportAction",
+        "EndKeepRestoreProfile",
     ):
         assert joined.count(enum_name) == 1

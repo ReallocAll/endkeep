@@ -145,6 +145,7 @@ class RawConfig:
 class LogicalConfig:
     compression_level: int
     compression_threads: int
+    cache_latest_state: bool = True
 
 
 @dataclass(frozen=True)
@@ -208,6 +209,10 @@ class EndKeepConfig:
         ):
             raise ConfigError("logical.compression_level must be an integer between -7 and 22")
 
+        cache_latest_state = logical.get("cache_latest_state", True)
+        if not isinstance(cache_latest_state, bool):
+            raise ConfigError("logical.cache_latest_state must be a boolean")
+
         keep_days = _positive_int(retention, "keep_days", allow_zero=True)
         keep_last = _positive_int(retention, "keep_last", allow_zero=True)
         if keep_days == 0 and keep_last == 0:
@@ -224,6 +229,7 @@ class EndKeepConfig:
             logical=LogicalConfig(
                 compression_level=compression_level,
                 compression_threads=_positive_int(logical, "compression_threads"),
+                cache_latest_state=cache_latest_state,
             ),
             retention=RetentionConfig(
                 keep_days=keep_days,

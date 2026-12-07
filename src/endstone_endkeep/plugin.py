@@ -11,9 +11,10 @@ from endstone.plugin import Plugin
 
 from .config import ConfigError, EndKeepConfig, reconcile_config_file
 from .coordinator import CaptureCoordinator
+from .repository.controller import RepositoryController
+from .repository.native import RESTORE_PROFILES, discover_native_binary
 from .scheduler import EndKeepScheduler, ScheduleEvent, SchedulerState
 from .staging.raw import RawSnapshotStore
-from .worker.client import RepositoryWorkerClient, WorkerError, WorkerRequestIndeterminate, WorkerTimeout
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,6 @@ class EndKeepPlugin(Plugin):
     prefix = "EndKeep"
     api_version = "0.11"
 
-    AUTO_RPC_RETRY_TICKS = 20
     BSTATS_PLUGIN_ID = 34593
 
     commands = {
@@ -38,7 +38,8 @@ class EndKeepPlugin(Plugin):
                 "/backup (verify)<action: EndKeepVerifyAction> (deep)[mode: EndKeepVerifyMode]",
                 "/backup (maintenance)<action: EndKeepMaintenanceAction> (full)[mode: EndKeepMaintenanceMode]",
                 "/backup (delete|rollover)<action: EndKeepMutationAction> <snapshot: str>",
-                "/backup (export)<action: EndKeepExportAction> <snapshot: str>",
+                "/backup (export)<action: EndKeepExportAction> <snapshot: str> "
+                "(fast|balanced|compact)[profile: EndKeepRestoreProfile]",
             ],
             "permissions": ["endkeep.admin"],
         }
@@ -55,16 +56,13 @@ class EndKeepPlugin(Plugin):
         super().__init__()
         self._runtime_config: EndKeepConfig | None = None
         self._capture: CaptureCoordinator | None = None
-        self._repository: RepositoryWorkerClient | None = None
+        self._repository: RepositoryController | None = None
         self._clock: EndKeepScheduler | None = None
         self._schedule_tick_counter = 0
-        self._worker_poll_tick_counter = 0
         self._storage_root: Path | None = None
         self._pending_capture = False
         self._pending_capture_scheduled_for: str | None = None
         self._pending_capture_required_bytes = 0
-        self._pending_result_ack: int | None = None
-        self._worker_start_retry_ticks = 0
         self._pending_mutations: dict[str, PendingMutation] = {}
         self._metrics: Metrics | None = None
 
@@ -149,9 +147,9 @@ class EndKeepPlugin(Plugin):
             self._command_confirm(sender)
             return True
         if action == "export":
-            if len(args) != 2:
+            if len(args) not in (2, 3) or (len(args) == 3 and args[2] not in RESTORE_PROFILES):
                 return False
-            self._command_export(sender, args[1])
+            self._command_export(sender, args[1], args[2] if len(args) == 3 else None)
             return True
         if action == "cancel":
             self._command_cancel(sender)
@@ -176,13 +174,13 @@ class EndKeepPlugin(Plugin):
         storage_root = storage_root.resolve()
         storage_root.mkdir(parents=True, exist_ok=True)
 
-        repository = RepositoryWorkerClient.connect_or_start(
-            storage_root,
-            priority=config.worker.priority,
-        )
+        binary = discover_native_binary()
+        if binary is None:
+            raise RuntimeError("EndKeep native engine is missing; install the platform wheel")
         settings = {
             "compression_level": config.logical.compression_level,
             "compression_threads": config.logical.compression_threads,
+            "cache_latest_state": config.logical.cache_latest_state,
             "max_pending": config.raw.max_pending,
             "max_age_days": config.raw.max_age_days,
             "min_free_space_gib": config.storage.min_free_space_gib,
@@ -190,14 +188,6 @@ class EndKeepPlugin(Plugin):
             "keep_last": config.retention.keep_last,
             "verify_mode": config.verify.mode,
         }
-        recovery = repository.configure(settings)
-        health = repository.status.get("health", {})
-        if health.get("status") == "FAILED":
-            self.logger.critical(
-                f"REPOSITORY FAILED: {health.get('reason')}; destructive maintenance is blocked "
-                "until /backup verify deep succeeds."
-            )
-
         min_free_bytes = config.storage.min_free_space_gib * 1024**3
 
         def free_space_allows(additional_bytes: int = 0) -> bool:
@@ -218,6 +208,9 @@ class EndKeepPlugin(Plugin):
             self._dispatch_schedule_event,
         )
 
+        repository = RepositoryController(
+            storage_root, priority=config.worker.priority, native_binary=binary, **settings
+        )
         self._pending_mutations.clear()
         self._runtime_config = config
         self._storage_root = storage_root
@@ -227,127 +220,52 @@ class EndKeepPlugin(Plugin):
         self._pending_capture = False
         self._pending_capture_scheduled_for = None
         self._pending_capture_required_bytes = 0
-        self._pending_result_ack = None
-        self._worker_start_retry_ticks = 0
-        self._worker_poll_tick_counter = 0
         self._schedule_tick_counter = 0
 
-        pending_raw = recovery.get("pending_raw", ())
-        self.logger.info(
-            f"Startup recovery: pending_raw={len(pending_raw)} "
-            f"committed_raw_removed={recovery.get('removed_committed_raw', 0)} "
-            f"recovered_head={recovery.get('recovered_head')}"
-        )
-        if repository.priority_deferred:
-            self.logger.warning(
-                f"Worker priority change to {config.worker.priority} is deferred while the current "
-                "worker remains active; reload EndKeep again after the job completes to apply it."
-            )
-        if repository.upgrade_deferred:
-            self.logger.warning(
-                f"Repository worker {repository.runtime.version} is still active while the plugin is newer; "
-                "reload EndKeep again after the current job/result is complete to start the new worker build."
-            )
-
     def _close_runtime(self) -> None:
-        capture = self._capture
-        repository = self._repository
+        capture, repository = self._capture, self._repository
         self._capture = None
         self._repository = None
         self._pending_mutations.clear()
         self._clock = None
-        self._pending_capture = False
-        self._pending_capture_scheduled_for = None
-        self._pending_capture_required_bytes = 0
-        self._pending_result_ack = None
-        self._worker_start_retry_ticks = 0
-        if capture is not None:
-            capture.close()
-        if repository is not None:
-            try:
-                repository.detach()
-            except WorkerError as exc:
-                self.logger.warning(f"Could not notify repository worker of control handoff: {exc}")
+        self._clear_pending_capture()
+        try:
+            if capture is not None:
+                capture.close()
+        finally:
+            if repository is not None:
+                repository.close()
 
     def _tick(self) -> None:
-        capture = self._capture
-        repository = self._repository
-
+        capture, repository = self._capture, self._repository
         if capture is not None:
+            was_busy = capture.busy
             capture.pump()
+            if was_busy and not capture.busy and repository is not None:
+                repository.refresh_after_capture()
 
-        if self._worker_start_retry_ticks > 0:
-            self._worker_start_retry_ticks -= 1
-
-        self._worker_poll_tick_counter += 1
-        if repository is not None and self._worker_poll_tick_counter >= 20:
-            self._worker_poll_tick_counter = 0
-            if self._pending_result_ack is not None:
+        if repository is not None:
+            result = repository.poll_result()
+            if result is not None:
                 try:
-                    acknowledged = repository.ack_result(self._pending_result_ack)
-                except WorkerTimeout:
-                    acknowledged = False
+                    self._handle_repository_result(result)
                 except Exception as exc:
-                    self.logger.error(f"REPOSITORY FAILURE: worker result acknowledgement failed: {exc}")
-                    acknowledged = False
-                if acknowledged:
-                    self._pending_result_ack = None
-
-            if self._pending_result_ack is None:
-                try:
-                    polled = repository.poll()
-                except WorkerTimeout:
-                    polled = None
-                except Exception as exc:
-                    self.logger.error(f"REPOSITORY FAILURE: worker communication failed: {exc}")
+                    self.logger.error(f"REPOSITORY FAILURE: failed to handle repository result: {exc}")
                     self._clear_pending_capture()
-                    polled = None
-                if polled is not None:
-                    result_id, result = polled
-                    try:
-                        self._handle_repository_result(result)
-                    except Exception as exc:
-                        self.logger.error(f"REPOSITORY FAILURE: failed to handle worker result: {exc}")
-                    else:
-                        self._pending_result_ack = result_id
-                        try:
-                            if repository.ack_result(result_id):
-                                self._pending_result_ack = None
-                        except WorkerTimeout:
-                            pass
-                        except Exception as exc:
-                            self.logger.error(f"REPOSITORY FAILURE: worker result acknowledgement failed: {exc}")
-
-        if (
-            self._pending_capture
-            and repository is not None
-            and not repository.busy
-            and self._worker_start_retry_ticks == 0
-        ):
-            try:
-                accepted = repository.start_pre_capture(
-                    required_bytes=self._pending_capture_required_bytes,
-                    timeout=RepositoryWorkerClient.AUTO_CONTROL_TIMEOUT_SECONDS,
-                )
-            except WorkerError as exc:
-                self._arm_worker_start_retry()
-                self.logger.warning(f"REPOSITORY WARNING: pre-capture control RPC failed; retrying in 1s: {exc}")
-            else:
-                if accepted:
-                    self._worker_start_retry_ticks = 0
-                else:
-                    self._arm_worker_start_retry()
+            if self._pending_capture and repository.ready and not repository.busy:
+                try:
+                    repository.start_pre_capture(required_bytes=self._pending_capture_required_bytes)
+                except Exception as exc:
+                    self.logger.error(f"REPOSITORY FAILURE: pre-capture checks failed: {exc}")
+                    self._clear_pending_capture()
 
         self._dispatch_pending_maintenance()
-
         self._schedule_tick_counter += 1
         if self._schedule_tick_counter < 200:
             return
         self._schedule_tick_counter = 0
-
-        config = self._runtime_config
-        clock = self._clock
-        if config is None or clock is None or not config.enabled:
+        config, clock = self._runtime_config, self._clock
+        if config is None or clock is None or not config.enabled or repository is None or not repository.ready:
             return
         try:
             clock.tick()
@@ -371,38 +289,18 @@ class EndKeepPlugin(Plugin):
             return False
 
         if event.request_id is not None and repository.current_request_id == event.request_id:
-            self.logger.info(
-                f"Scheduled {event.maintenance_mode} maintenance at {event.configured_time} "
-                "is already covered by the accepted worker request."
-            )
             return True
-
-        status = repository.status
-        current_job = status.get("job", {})
+        current_job = repository.status.get("job", {})
         if repository.busy and current_job.get("kind") == "maintenance":
             current_mode = current_job.get("mode")
-            if current_mode == "FULL" or current_mode == event.maintenance_mode:
-                self.logger.info(
-                    f"Scheduled {event.maintenance_mode} maintenance at {event.configured_time} "
-                    f"is covered by the running {current_mode} maintenance."
-                )
-                return True
+            return current_mode == "FULL" or current_mode == event.maintenance_mode
+        if repository.busy or not repository.ready:
             return False
-        if repository.busy or self._worker_start_retry_ticks > 0:
-            return False
-
         try:
-            accepted = repository.start_maintenance(
-                event.maintenance_mode,
-                request_id=event.request_id,
-                timeout=RepositoryWorkerClient.AUTO_CONTROL_TIMEOUT_SECONDS,
-            )
-        except WorkerError as exc:
-            self._arm_worker_start_retry()
-            self.logger.warning(f"REPOSITORY WARNING: scheduled maintenance control RPC failed; retrying in 1s: {exc}")
+            accepted = repository.start_maintenance(event.maintenance_mode, request_id=event.request_id)
+        except Exception as exc:
+            self.logger.error(f"REPOSITORY FAILURE: cannot start scheduled maintenance: {exc}")
             return False
-        if not accepted:
-            self._arm_worker_start_retry()
         if accepted:
             self.logger.info(f"Scheduled {event.maintenance_mode} maintenance started ({event.configured_time}).")
         return accepted
@@ -411,16 +309,11 @@ class EndKeepPlugin(Plugin):
         clock = self._clock
         repository = self._repository
         capture = self._capture
-        if clock is None or repository is None:
+        if clock is None or repository is None or not repository.ready:
             return
         if repository.status.get("health", {}).get("status") == "FAILED":
             return
-        if (
-            repository.busy
-            or self._pending_capture
-            or (capture is not None and capture.busy)
-            or self._worker_start_retry_ticks > 0
-        ):
+        if repository.busy or self._pending_capture or (capture is not None and capture.busy):
             return
         pending = clock.pending_maintenance
         if pending is None:
@@ -436,60 +329,25 @@ class EndKeepPlugin(Plugin):
             )
 
     def _request_capture(self, *, scheduled_for: str | None) -> bool:
-        config = self._runtime_config
-        capture = self._capture
-        repository = self._repository
-        if config is None or not config.enabled or capture is None or repository is None:
+        config, capture, repository = self._runtime_config, self._capture, self._repository
+        if config is None or not config.enabled or capture is None or repository is None or not repository.ready:
             return False
         if capture.busy or self._pending_capture:
             return False
-
         self._pending_capture = True
         self._pending_capture_scheduled_for = scheduled_for
         self._pending_capture_required_bytes = 0
-        if not repository.busy and self._worker_start_retry_ticks == 0:
-            try:
-                accepted = repository.start_pre_capture(
-                    timeout=RepositoryWorkerClient.AUTO_CONTROL_TIMEOUT_SECONDS,
-                )
-            except WorkerError as exc:
-                self._arm_worker_start_retry()
-                self.logger.warning(f"REPOSITORY WARNING: pre-capture control RPC failed; retrying in 1s: {exc}")
-            else:
-                if accepted:
-                    self._worker_start_retry_ticks = 0
-                else:
-                    self._arm_worker_start_retry()
         return True
 
     def _request_capture_space_recovery(self, required_bytes: int, scheduled_for: str | None) -> bool:
-        config = self._runtime_config
-        capture = self._capture
-        repository = self._repository
-        if config is None or not config.enabled or capture is None or repository is None:
+        config, capture, repository = self._runtime_config, self._capture, self._repository
+        if config is None or not config.enabled or capture is None or repository is None or not repository.ready:
             return False
         if capture.busy or self._pending_capture or repository.busy:
             return False
-
         self._pending_capture = True
         self._pending_capture_scheduled_for = scheduled_for
         self._pending_capture_required_bytes = required_bytes
-        if self._worker_start_retry_ticks > 0:
-            return True
-
-        try:
-            accepted = repository.start_pre_capture(
-                required_bytes=required_bytes,
-                timeout=RepositoryWorkerClient.AUTO_CONTROL_TIMEOUT_SECONDS,
-            )
-        except WorkerError as exc:
-            self._arm_worker_start_retry()
-            self.logger.warning(f"REPOSITORY WARNING: free-space recovery control RPC failed; retrying in 1s: {exc}")
-            return True
-        if not accepted:
-            self._arm_worker_start_retry()
-        else:
-            self._worker_start_retry_ticks = 0
         return True
 
     def _handle_repository_result(self, result: dict[str, Any]) -> None:
@@ -498,8 +356,20 @@ class EndKeepPlugin(Plugin):
             self._clock.complete_pending(request_id)
 
         kind = result.get("kind")
+        if kind == "startup":
+            recovery = result.get("startup") or {}
+            self.logger.info(
+                f"Startup recovery: pending_raw={len(recovery.get('pending_raw', ()))} "
+                f"committed_raw_removed={recovery.get('removed_committed_raw', 0)} "
+                f"recovered_head={recovery.get('recovered_head')}"
+            )
+            repository = self._repository
+            if repository is not None and repository.health.failed:
+                self.logger.critical(f"REPOSITORY FAILED: {repository.health.reason}; run /backup verify deep")
+            return
+
         if kind == "error":
-            self.logger.error(f"REPOSITORY FAILURE: worker job failed: {result.get('error', 'unknown error')}")
+            self.logger.error(f"REPOSITORY FAILURE: repository job failed: {result.get('error', 'unknown error')}")
             self._clear_pending_capture()
             return
 
@@ -610,9 +480,6 @@ class EndKeepPlugin(Plugin):
         self._pending_capture_scheduled_for = None
         self._pending_capture_required_bytes = 0
 
-    def _arm_worker_start_retry(self) -> None:
-        self._worker_start_retry_ticks = self.AUTO_RPC_RETRY_TICKS
-
     def _send_status(self, sender: CommandSender) -> None:
         config = self._runtime_config
         capture = self._capture
@@ -621,17 +488,11 @@ class EndKeepPlugin(Plugin):
             sender.send_error_message("EndKeep is not configured.")
             return
 
-        try:
-            worker_status = repository.refresh()
-        except Exception as exc:
-            sender.send_error_message(f"EndKeep repository worker is unavailable: {exc}")
-            return
-
         capture_status = capture.status()
-        repo = worker_status.get("repository", {})
-        worker = worker_status.get("worker", {})
-        health = worker_status.get("health", {})
-        job = worker_status.get("job", {})
+        status = repository.status
+        repo = status.get("repository", {})
+        health = status.get("health", {})
+        job = status.get("job", {})
         pending = self._clock.pending_maintenance if self._clock is not None else None
 
         sender.send_message(
@@ -658,17 +519,8 @@ class EndKeepPlugin(Plugin):
             else:
                 sender.send_message(f"Next: {pending.maintenance_mode} maintenance (queued)")
 
-        priority = worker.get("priority")
-        priority_text = str(priority)
-        if repository.priority_deferred:
-            priority_text += f" -> {config.worker.priority} (deferred)"
-        version_text = repository.runtime.version
-        if repository.upgrade_deferred:
-            version_text += " (upgrade deferred)"
-        settings_text = "deferred" if worker_status.get("settings_deferred") else "active"
         sender.send_message(
-            f"Worker: pid={worker.get('pid')} version={version_text} "
-            f"priority={priority_text} full_verify={config.verify.mode} settings={settings_text}"
+            f"Engine: native subprocess, priority={repository.priority} full_verify={config.verify.mode}"
         )
 
     @staticmethod
@@ -876,12 +728,6 @@ class EndKeepPlugin(Plugin):
             accepted = repository.start_mutation(
                 preview.operation, preview.snapshot, expected_generation=preview.generation
             )
-        except WorkerRequestIndeterminate as exc:
-            # The worker may already be modifying the repository. Never allow a
-            # second confirm to submit a fresh request without another preview.
-            self._pending_mutations.pop(key, None)
-            sender.send_error_message(f"{exc} Re-preview before another attempt.")
-            return
         except Exception as exc:
             sender.send_error_message(f"Failed to start {preview.operation}: {exc}")
             return
@@ -895,7 +741,7 @@ class EndKeepPlugin(Plugin):
             "Check /backup status and server logs for completion."
         )
 
-    def _command_export(self, sender: CommandSender, snapshot: str) -> None:
+    def _command_export(self, sender: CommandSender, snapshot: str, profile: str | None = None) -> None:
         repository = self._repository
         capture = self._capture
         if repository is None or capture is None:
@@ -905,10 +751,7 @@ class EndKeepPlugin(Plugin):
             sender.send_error_message("Cannot export while capture is active or pending.")
             return
         try:
-            accepted = repository.start_export(snapshot)
-        except WorkerRequestIndeterminate as exc:
-            sender.send_error_message(str(exc))
-            return
+            accepted = repository.start_export(snapshot, profile)
         except Exception as exc:
             sender.send_error_message(f"Failed to start export: {exc}")
             return
@@ -926,7 +769,7 @@ class EndKeepPlugin(Plugin):
             sender.send_error_message("EndKeep repository service is unavailable.")
             return
         try:
-            accepted = repository.cancel()
+            accepted = repository.request_cancel()
         except Exception as exc:
             sender.send_error_message(f"Failed to request cancellation: {exc}")
             return
@@ -963,4 +806,4 @@ class EndKeepPlugin(Plugin):
             sender.send_error_message(f"Failed to apply EndKeep config: {exc}")
             self.logger.critical(f"EndKeep runtime is unavailable after reload failure: {exc}")
             return
-        sender.send_message("EndKeep configuration reloaded.")
+        sender.send_message("EndKeep configuration reloaded; repository startup recovery queued.")

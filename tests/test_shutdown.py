@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import os
+import sys
 import threading
 import time
 from pathlib import Path, PurePosixPath
@@ -9,13 +11,13 @@ import pytest
 
 from endstone_endkeep.bds.model import SnapshotEntry
 from endstone_endkeep.logical.sidecar import write_sidecar
+from endstone_endkeep.repository.maintenance import RepositoryService
 from endstone_endkeep.repository.objects import ObjectStore
 from endstone_endkeep.repository.progress import JobCancelled
 from endstone_endkeep.repository.transaction import RepositoryTransaction
 from endstone_endkeep.staging.clone import clone_world
-from endstone_endkeep.worker.server import WorkerApplication
 from tests.standalone_fixture import add_raw
-from tests.test_worker import _settings
+from tests.test_controller import settings
 
 
 def test_clone_cancel_preserves_raw_during_byte_copy(tmp_path: Path, monkeypatch) -> None:
@@ -36,6 +38,30 @@ def test_clone_cancel_preserves_raw_during_byte_copy(tmp_path: Path, monkeypatch
         clone_world(raw, "level", work, "s1", cancel_check=cancel)
     assert source.read_bytes() == original
     assert destination.exists(), "cancellation should defer clone cleanup until startup"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux writeback control")
+def test_clone_byte_copy_bounds_dirty_writeback(tmp_path: Path, monkeypatch) -> None:
+    from endstone_endkeep.staging import clone
+
+    source = tmp_path / "source"
+    payload = b"abc" * (3 * 1024 * 1024)
+    source.write_bytes(payload)
+    destination = tmp_path / "destination"
+    monkeypatch.setattr(clone, "_FICLONE", 0)
+    monkeypatch.setattr(clone, "_COPY_WRITEBACK_BYTES", 2 * 1024**2)
+    drains = []
+    original = clone.os.fdatasync
+
+    def sync(fd):
+        drains.append(os.fstat(fd).st_size)
+        original(fd)
+
+    monkeypatch.setattr(clone.os, "fdatasync", sync)
+    clone._copy_reflink_or_bytes(source, destination)
+    assert destination.read_bytes() == payload
+    assert drains[-1] == len(payload)
+    assert all(b - a <= 2 * 1024**2 for a, b in zip([0, *drains], drains, strict=False))
 
 
 def test_sidecar_cancel_preserves_raw(tmp_path: Path) -> None:
@@ -70,66 +96,6 @@ def test_object_verification_can_cancel_without_changing_object(tmp_path: Path) 
     objects.verify(metadata)
 
 
-def test_controller_death_finishes_commit_then_cancels_remaining_raw(tmp_path: Path, monkeypatch) -> None:
-    storage = tmp_path / "backups"
-    dead = threading.Event()
-    monkeypatch.setattr(
-        "endstone_endkeep.worker.server.process_identity",
-        lambda pid: "new" if pid == 200 else (None if dead.is_set() else "owner"),
-    )
-    app = WorkerApplication(storage, priority="background", controller_pid=100, controller_start="owner")
-    app.handle({"command": "configure", "settings": _settings()})
-    first, second = "20261014-120000", "20261014-130000"
-    add_raw(storage, first, [(b"a", b"first")], b"first")
-    add_raw(storage, second, [(b"a", b"second")], b"second")
-    entered, release, stopped = threading.Event(), threading.Event(), threading.Event()
-    commit = RepositoryTransaction.commit
-
-    def blocked_commit(transaction, manifest):
-        def hook(point):
-            if point == "after_manifest_fsync":
-                entered.set()
-                assert release.wait(5)
-
-        transaction.fault_hook = hook
-        return commit(transaction, manifest)
-
-    monkeypatch.setattr(RepositoryTransaction, "commit", blocked_commit)
-    app.set_stop_callback(stopped.set)
-    monitor = threading.Thread(target=app.monitor, daemon=True)
-    monitor.start()
-    try:
-        assert app.handle({"command": "start_maintenance", "mode": "LOGIC_ONLY"})["accepted"]
-        assert entered.wait(2)
-        dead.set()
-        deadline = time.monotonic() + 2
-        while not app.shutdown_requested and time.monotonic() < deadline:
-            time.sleep(0.02)
-        assert app.shutdown_requested
-        assert not stopped.is_set()
-        response = app.handle(
-            {
-                "command": "attach",
-                "controller_pid": 200,
-                "controller_start": "new",
-                "controller_generation": app.controller_generation,
-            }
-        )
-        assert response["ok"] is False and "exiting" in response["error"]
-        release.set()
-        assert stopped.wait(3)
-        monitor.join(timeout=2)
-        manifest = app.service.manifests.load_current()
-        assert manifest is not None and [n.snapshot for n in manifest.chain] == [first]
-        assert (storage / "raw" / second).is_dir()
-        assert app.results[0]["payload"]["kind"] == "cancelled"
-    finally:
-        release.set()
-        app.shutdown_requested = True
-        monitor.join(timeout=5)
-        app.close()
-
-
 @pytest.mark.parametrize("kind", ["mutation", "export"])
 def test_management_job_cancel_preserves_repository(tmp_path: Path, monkeypatch, kind: str) -> None:
     from endstone_endkeep.repository.mutation import SnapshotMutator
@@ -137,9 +103,7 @@ def test_management_job_cancel_preserves_repository(tmp_path: Path, monkeypatch,
 
     storage = tmp_path / "backups"
     build_fixture(storage)
-    app = WorkerApplication(storage, priority="background")
-    app.handle({"command": "configure", "settings": _settings()})
-    service = app.service
+    service = RepositoryService(storage, **settings())
     original = service.manifests.load_current()
     entered, release = threading.Event(), threading.Event()
     if kind == "mutation":
@@ -178,7 +142,7 @@ def test_management_job_cancel_preserves_repository(tmp_path: Path, monkeypatch,
         assert not (storage / "exports" / "20261006-163000").exists()
     finally:
         release.set()
-        app.close()
+        service.close()
 
 
 @pytest.mark.parametrize(
@@ -258,11 +222,9 @@ def test_cancel_reaches_merge_that_deletes_every_record() -> None:
 @pytest.mark.parametrize("stage", ["logicalize", "commit"])
 def test_cancelled_raw_can_retry_in_same_service(tmp_path: Path, monkeypatch, stage: str) -> None:
     storage = tmp_path / "backups"
-    app = WorkerApplication(storage, priority="background")
-    app.handle({"command": "configure", "settings": _settings()})
+    service = RepositoryService(storage, **settings())
     snapshot = "20261014-120000"
     add_raw(storage, snapshot, [(b"a", b"value")], b"world")
-    service = app.service
     entered, release = threading.Event(), threading.Event()
     if stage == "logicalize":
         create = service.logicalizer._create_base
@@ -309,4 +271,4 @@ def test_cancelled_raw_can_retry_in_same_service(tmp_path: Path, monkeypatch, st
                 assert not (storage / "raw" / snapshot).exists()
     finally:
         release.set()
-        app.close()
+        service.close()

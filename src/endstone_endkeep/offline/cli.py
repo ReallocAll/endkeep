@@ -17,6 +17,12 @@ from ..repository.gc import referenced_object_hashes
 from ..repository.lock import RepositoryLock
 from ..repository.manifest import ManifestStore, RepositoryManifest, SnapshotNode
 from ..repository.mutation import SnapshotMutator
+from ..repository.native import (
+    DEFAULT_RESTORE_PROFILE,
+    RESTORE_PROFILES,
+    discover_native_binary,
+    validate_restore_profile,
+)
 from ..repository.objects import ObjectMetadata, ObjectStore
 from ..repository.reader import RepositoryReader
 from ..repository.verify import RepositoryVerifier
@@ -170,6 +176,7 @@ def command_mutation(
     snapshot: str,
     *,
     yes: bool = False,
+    native_binary: Path | None = None,
 ) -> int:
     manifests, objects, reader = _runtime(repo)
     with RepositoryLock(repo):
@@ -213,7 +220,12 @@ def command_mutation(
         # Cleanup is part of the confirmed transaction, never the preview.
         # HEAD remains authoritative if a prior commit was interrupted.
         manifests.discard_unpublished()
-        mutator = SnapshotMutator(manifests, objects)
+        native = None
+        if native_binary is not None:
+            from ..repository.native import NativeLogicalizer
+
+            native = NativeLogicalizer(native_binary, objects)
+        mutator = SnapshotMutator(manifests, objects, native=native)
         if operation == "delete":
             updated = mutator.delete(manifest, snapshot)
         else:
@@ -268,6 +280,7 @@ def command_verify(
     *,
     verbose: bool = False,
     show_progress: bool = False,
+    native_binary: Path | None = None,
 ) -> int:
     manifests, objects, _reader = _runtime(repo)
     with RepositoryLock(repo):
@@ -363,7 +376,12 @@ def command_verify(
                 )
 
         try:
-            report = RepositoryVerifier(manifests, objects).verify(
+            native = None
+            if native_binary is not None:
+                from ..repository.native import NativeLogicalizer
+
+                native = NativeLogicalizer(native_binary, objects)
+            report = RepositoryVerifier(manifests, objects, native=native).verify(
                 deep=True,
                 object_progress=on_object if show_progress or verbose else None,
                 state_progress=on_state if show_progress or verbose else None,
@@ -393,13 +411,22 @@ def command_restore(
     space_guard: Callable[[], None] | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancel_check: Callable[[], None] | None = None,
+    native_binary: Path | None = None,
+    native_fanin: int | None = None,
+    profile: str | None = None,
 ) -> int:
+    validate_restore_profile(profile, native_binary is not None)
     if cancel_check is not None:
         cancel_check()
     if destination.exists():
         raise FileExistsError(f"restore destination already exists: {destination}")
 
     manifests, objects, reader = _runtime(repo)
+    native = None
+    if native_binary is not None:
+        from ..repository.native import NativeLogicalizer
+
+        native = NativeLogicalizer(native_binary, objects, fanin=native_fanin)
     with RepositoryLock(repo):
         manifest = _load_manifest(manifests)
         node = _resolve_node(manifest, snapshot)
@@ -412,6 +439,9 @@ def command_restore(
             print(f"Captured: {node.captured_at}", file=sys.stderr)
             print(f"World: {node.world_name}", file=sys.stderr)
             print(f"Destination: {destination}", file=sys.stderr)
+            print(
+                f"Restore profile: {profile or DEFAULT_RESTORE_PROFILE if native_binary else 'legacy'}", file=sys.stderr
+            )
             print(f"Records: {node.records}", file=sys.stderr)
             print(file=sys.stderr)
 
@@ -475,11 +505,28 @@ def command_restore(
                 rebuild_bar is not None or progress is not None or space_guard is not None or cancel_check is not None
             )
             try:
-                records, value_bytes = write_fresh_leveldb(
-                    destination / "db",
-                    state,
-                    progress=on_written if callback_enabled else None,
-                )
+                if native_binary is None:
+                    records, value_bytes = write_fresh_leveldb(
+                        destination / "db",
+                        state,
+                        progress=on_written if callback_enabled else None,
+                    )
+                else:
+
+                    def native_checkpoint() -> None:
+                        if cancel_check is not None:
+                            cancel_check()
+                        if space_guard is not None:
+                            space_guard()
+
+                    index = reader._index_of(manifest, node.snapshot)
+                    prefix = RepositoryManifest(manifest.generation, manifest.chain[: index + 1])
+                    assert native is not None
+                    result = native.restore_database(
+                        destination / "db", prefix, profile=profile, cancel_check=native_checkpoint
+                    )
+                    records, value_bytes = result["records"], result["value_bytes"]
+                    on_written(records)
             finally:
                 if rebuild_bar is not None:
                     rebuild_bar.close()
@@ -515,11 +562,18 @@ def command_restore(
                     verify_bar.update(amount)
 
             try:
-                with iter_visible_state(destination / "db") as reopened:
-                    reopened_stats = hash_state(
-                        reopened,
-                        progress=on_verified if verify_bar is not None or cancel_check is not None else None,
-                    )
+                if native_binary is None:
+                    with iter_visible_state(destination / "db") as reopened:
+                        reopened_stats = hash_state(
+                            reopened,
+                            progress=on_verified if verify_bar is not None or cancel_check is not None else None,
+                        )
+                else:
+                    from ..logical.merge import StateStats
+
+                    scanned = native.run(["--scan", str(destination / "db")], native_checkpoint)
+                    reopened_stats = StateStats(scanned["records"], scanned["value_bytes"], scanned["sha256"])
+                    on_verified(node.records)
             finally:
                 if verify_bar is not None:
                     verify_bar.close()
@@ -614,6 +668,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Repository path (default: discover plugins/endkeep/config.toml, otherwise backups/repo)",
     )
+    parser.add_argument(
+        "--native-binary",
+        type=Path,
+        default=None,
+        help="Override the bundled native data engine",
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     list_parser = subparsers.add_parser("list", help="List committed recovery points")
@@ -637,6 +697,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--snapshot",
         default="latest",
         help="Snapshot ID to restore (default: latest)",
+    )
+    restore_parser.add_argument(
+        "--profile",
+        choices=RESTORE_PROFILES,
+        default=None,
+        help="Restore compression profile (native engine default: fast)",
     )
     restore_parser.add_argument(
         "-v",
@@ -676,13 +742,16 @@ def _default_repository() -> Path:
     return server_root / "backups" / "repo"
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, standalone_dir: Path | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     repo = (args.repo if args.repo is not None else _default_repository()).resolve()
+    native_binary = None
+    if args.command != "list":
+        native_binary = discover_native_binary(args.native_binary, adjacent=standalone_dir)
 
     if args.command in ("delete", "rollover"):
-        return command_mutation(repo, args.command, args.snapshot, yes=args.yes)
+        return command_mutation(repo, args.command, args.snapshot, yes=args.yes, native_binary=native_binary)
     if args.command == "list":
         return command_list(repo, as_json=args.json)
     if args.command == "verify":
@@ -690,14 +759,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             repo,
             verbose=args.verbose,
             show_progress=True,
+            native_binary=native_binary,
         )
     if args.command == "restore":
         return command_restore(
             repo,
             args.destination.resolve(),
             args.snapshot,
+            profile=args.profile,
             verbose=args.verbose,
             show_progress=True,
+            native_binary=native_binary,
         )
     parser.error(f"unknown command: {args.command}")
     return 2

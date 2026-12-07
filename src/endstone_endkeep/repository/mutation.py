@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 from endstone_endkeep.logical.diff import DiffStats, compose_delta_pair
 from endstone_endkeep.logical.format import iter_delta, write_delta
@@ -13,6 +14,9 @@ from .objects import ObjectStore
 from .reader import RepositoryReader
 from .rollover import Rollover
 from .transaction import RepositoryTransaction
+
+if TYPE_CHECKING:
+    from .native import NativeLogicalizer
 
 
 class SnapshotMutator:
@@ -26,6 +30,7 @@ class SnapshotMutator:
         fault_hook: Callable[[str], None] | None = None,
         cancel_check: Callable[[], None] | None = None,
         phase: Callable[[str], None] | None = None,
+        native: NativeLogicalizer | None = None,
     ) -> None:
         self.manifests = manifests
         self.objects = objects
@@ -33,6 +38,7 @@ class SnapshotMutator:
         self.fault_hook = fault_hook
         self.cancel_check = cancel_check
         self.phase = phase
+        self.native = native
 
     def delete(self, manifest: RepositoryManifest, snapshot: str) -> RepositoryManifest:
         self._assert_current(manifest)
@@ -46,42 +52,47 @@ class SnapshotMutator:
         if index == len(manifest.chain) - 1:
             updated = RepositoryManifest(manifest.generation + 1, manifest.chain[:-1])
         else:
-            previous = manifest.chain[index - 1]
             successor = manifest.chain[index + 1]
-            stats = DiffStats()
+            if self.native is not None:
+                object_meta = self.native.bridge(manifest, index, cancel_check=self.cancel_check)
+            else:
+                previous = manifest.chain[index - 1]
+                stats = DiffStats()
 
-            # Walk the predecessor and two adjacent DELTAs together. A single
-            # key-wise merge avoids replaying the old chain twice and never
-            # buffers the full world state, including when most keys disappear.
-            with ExitStack() as stack:
-                predecessor = self.reader.iter_state(
-                    manifest, snapshot=previous.snapshot, cancel_check=self.cancel_check
-                )
-                stack.callback(predecessor.close)
-                removed_stream = stack.enter_context(self.objects.open_logical(manifest.chain[index].object))
-                successor_stream = stack.enter_context(self.objects.open_logical(successor.object))
-                object_meta, delta_stats = self.objects.create(
-                    lambda stream: write_delta(
-                        stream,
-                        compose_delta_pair(
-                            predecessor,
-                            iter_delta(removed_stream),
-                            iter_delta(successor_stream),
-                            stats,
-                            progress=(lambda _amount: self.cancel_check()) if self.cancel_check is not None else None,
+                # Walk the predecessor and two adjacent DELTAs together. A single
+                # key-wise merge avoids replaying the old chain twice and never
+                # buffers the full world state, including when most keys disappear.
+                with ExitStack() as stack:
+                    predecessor = self.reader.iter_state(
+                        manifest, snapshot=previous.snapshot, cancel_check=self.cancel_check
+                    )
+                    stack.callback(predecessor.close)
+                    removed_stream = stack.enter_context(self.objects.open_logical(manifest.chain[index].object))
+                    successor_stream = stack.enter_context(self.objects.open_logical(successor.object))
+                    object_meta, delta_stats = self.objects.create(
+                        lambda stream: write_delta(
+                            stream,
+                            compose_delta_pair(
+                                predecessor,
+                                iter_delta(removed_stream),
+                                iter_delta(successor_stream),
+                                stats,
+                                progress=(lambda _amount: self.cancel_check())
+                                if self.cancel_check is not None
+                                else None,
+                            ),
                         ),
-                    ),
-                    cancel_check=self.cancel_check,
+                        cancel_check=self.cancel_check,
+                    )
+                if delta_stats.records != stats.delta_records:
+                    raise RuntimeError("bridge DELTA operation count does not match semantic diff stats")
+                self._check_stats(
+                    successor,
+                    stats.state_sha256,
+                    stats.current_records,
+                    stats.current_value_bytes,
                 )
-            if delta_stats.records != stats.delta_records:
-                raise RuntimeError("bridge DELTA operation count does not match semantic diff stats")
-            self._check_stats(
-                successor,
-                stats.state_sha256,
-                stats.current_records,
-                stats.current_value_bytes,
-            )
-            self.objects.verify(object_meta, cancel_check=self.cancel_check)
+                self.objects.verify(object_meta, cancel_check=self.cancel_check)
 
             bridge = replace(successor, object=object_meta)
             updated = RepositoryManifest(
@@ -90,10 +101,14 @@ class SnapshotMutator:
             )
 
             # Replay the newly built chain, not the original successor delta.
-            replay = hash_state(
-                self.reader.iter_state(updated, snapshot=successor.snapshot, cancel_check=self.cancel_check),
-                progress=(lambda _amount: self.cancel_check()) if self.cancel_check is not None else None,
-            )
+            if self.native is not None:
+                prefix = RepositoryManifest(updated.generation, updated.chain[: index + 1])
+                replay = self.native.verify_state(prefix, cancel_check=self.cancel_check)
+            else:
+                replay = hash_state(
+                    self.reader.iter_state(updated, snapshot=successor.snapshot, cancel_check=self.cancel_check),
+                    progress=(lambda _amount: self.cancel_check()) if self.cancel_check is not None else None,
+                )
             self._check_stats(successor, replay.sha256, replay.records, replay.value_bytes)
 
         if self.cancel_check is not None:
@@ -115,6 +130,7 @@ class SnapshotMutator:
             self.manifests,
             self.objects,
             fault_hook=self.fault_hook,
+            native=self.native,
         ).run(manifest, index, cancel_check=self.cancel_check, phase=self.phase)
         # Rollover verifies the streamed BASE identity before publication.
         return updated

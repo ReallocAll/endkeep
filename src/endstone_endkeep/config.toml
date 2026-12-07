@@ -21,6 +21,7 @@ max_age_days = 3
 [logical]
 compression_level = 6
 compression_threads = 4
+cache_latest_state = true
 
 [retention]
 keep_days = 7

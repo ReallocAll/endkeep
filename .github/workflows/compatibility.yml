@@ -13,7 +13,52 @@ permissions:
   contents: read
 
 jobs:
+  native-package:
+    name: Native Wheel / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+      - name: Build native engine
+        uses: ./.github/actions/native-engine
+      - name: Build platform Wheel
+        run: |
+          uv venv .venv --python 3.14
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            PYTHON=.venv/Scripts/python.exe
+            export ENDKEEP_NATIVE_BUNDLE="$(cygpath -w "$PWD/build/native-bundle")"
+          else
+            PYTHON=.venv/bin/python
+            export ENDKEEP_NATIVE_BUNDLE="$PWD/build/native-bundle"
+          fi
+          uv pip install --python "$PYTHON" build
+          "$PYTHON" -m build --wheel
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            uv pip install --python "$PYTHON" auditwheel
+            "$PYTHON" -m auditwheel repair --plat manylinux_2_34_x86_64 dist/*.whl -w build/repaired-wheels
+            rm dist/*.whl
+            mv build/repaired-wheels/*.whl dist/
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-wheel-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
   full-matrix:
+    needs: native-package
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
@@ -54,39 +99,8 @@ jobs:
             echo 'PYTHON=.venv/bin/python' >> "$GITHUB_ENV"
           fi
 
-      - name: Download compatible experimental Endstone for Python 3.15
-        if: matrix.python == '3.15'
-        env:
-          GH_TOKEN: ${{ secrets.REPO_PAT || github.token }}
-        run: |
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-            WHEEL='endstone-0.11.14.dev6-cp315-cp315-win_amd64.whl'
-          else
-            WHEEL='endstone-0.11.14.dev6-cp315-cp315-manylinux_2_31_x86_64.whl'
-          fi
-          mkdir -p endstone-artifact
-          gh run download 38045137884 --repo EndstoneMC/endstone --name "$WHEEL" --dir endstone-artifact
-          ENDSTONE_WHEEL="$WHEEL" python - <<'PY'
-          import os
-          from pathlib import Path
-          from zipfile import ZIP_DEFLATED, ZipFile
-          root = Path("endstone-artifact")
-          target = root / os.environ["ENDSTONE_WHEEL"]
-          members = sorted(p for p in root.rglob("*") if p.is_file() and p != target)
-          assert any(".dist-info/" in p.as_posix() for p in members)
-          with ZipFile(target, "w", compression=ZIP_DEFLATED, compresslevel=1) as wheel:
-              for path in members:
-                  wheel.write(path, path.relative_to(root).as_posix())
-          with ZipFile(target) as wheel:
-              assert wheel.testzip() is None
-          PY
-          echo "ENDSTONE_WHEEL=endstone-artifact/$WHEEL" >> "$GITHUB_ENV"
-
       - name: Install pinned compatibility dependencies
         run: |
-          if [[ "${{ matrix.python }}" == "3.15" ]]; then
-            uv pip install --python "$PYTHON" "$ENDSTONE_WHEEL"
-          fi
           uv pip install --python "$PYTHON" -e '.[dev]'
           uv pip check --python "$PYTHON"
           "$PYTHON" - <<'PY'
@@ -99,5 +113,39 @@ jobs:
           print("Endstone:", version("endstone"))
           PY
 
-      - name: Run regression suite
-        run: '"$PYTHON" -m pytest -q'
+      - name: Download the platform Wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: native-wheel-${{ matrix.os }}
+          path: build/compat-wheel
+      - name: Clean packaged engine validation
+        run: |
+          uv venv build/wheel-smoke --python '${{ matrix.python }}'
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            SMOKE=build/wheel-smoke/Scripts/python.exe
+          else
+            SMOKE=build/wheel-smoke/bin/python
+          fi
+          uv pip install --python "$SMOKE" --no-deps build/compat-wheel/*.whl
+          uv pip install --python "$SMOKE" -r requirements-offline.txt tomlkit
+          "$PYTHON" tests/standalone_fixture.py build/controller-smoke --raw-only
+          "$SMOKE" tests/packaged_controller_smoke.py build/controller-smoke
+          "$PYTHON" tests/standalone_fixture.py build/fixture
+          "$SMOKE" -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored
+          "$SMOKE" -m endstone_endkeep.offline.cli --repo build/fixture/repo verify
+          "$SMOKE" - <<'PYCODE'
+          import importlib.util
+          from endstone_endkeep.repository.native import discover_native_binary
+          import os
+          from pathlib import Path
+          assert importlib.util.find_spec("amulet") is None
+          binary = discover_native_binary()
+          assert binary is not None and binary.is_file()
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"ENDKEEP_NATIVE_REPLAY={binary}\n")
+          PYCODE
+
+      - name: Run regression suite including native contracts
+        run: |
+          "$PYTHON" -c "import os; from pathlib import Path; assert Path(os.environ['ENDKEEP_NATIVE_REPLAY']).is_file()"
+          "$PYTHON" -m pytest -q -rs

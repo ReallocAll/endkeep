@@ -44,26 +44,39 @@ jobs:
       - name: Check formatting
         run: .venv/bin/ruff format --check src tests tools
 
+      - name: Build native contract-test executable
+        uses: ./.github/actions/native-engine
+
       - name: Test
+        env:
+          ENDKEEP_NATIVE_REPLAY: ${{ github.workspace }}/build/native-ci/endkeep-replay
         run: .venv/bin/python -m pytest
 
       - name: Build release-shaped artifacts
         run: |
-          .venv/bin/python -m build
-          .venv/bin/python tools/build_offline.py --output dist/endkeep-offline.py
-          cp requirements-offline.txt dist/requirements-offline.txt
-          (
-            cd dist
-            sha256sum *.whl endkeep-offline.py requirements-offline.txt > SHA256SUMS
-          )
+          ENDKEEP_NATIVE_BUNDLE="$PWD/build/native-bundle" .venv/bin/python -m build --wheel
+          uv pip install --python .venv/bin/python auditwheel
+          .venv/bin/python -m auditwheel repair --plat manylinux_2_34_x86_64 dist/*.whl -w build/repaired-wheels
+          rm dist/*.whl
+          mv build/repaired-wheels/*.whl dist/
+          .venv/bin/python tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
+          mv build/endkeep-offline-*.zip dist/
+          (cd dist; sha256sum *.whl *.zip > SHA256SUMS)
 
       - name: Wheel smoke install
         run: |
           uv venv /tmp/endkeep-wheel-smoke --python 3.14
           /tmp/endkeep-wheel-smoke/bin/python -m ensurepip --upgrade
           /tmp/endkeep-wheel-smoke/bin/python -m pip install --no-deps dist/*.whl
+          /tmp/endkeep-wheel-smoke/bin/python -m pip install -r requirements-offline.txt tomlkit
+          .venv/bin/python tests/standalone_fixture.py build/controller-smoke --raw-only
+          /tmp/endkeep-wheel-smoke/bin/python tests/packaged_controller_smoke.py build/controller-smoke
           /tmp/endkeep-wheel-smoke/bin/python - <<'PY'
+          import importlib.util
           from importlib.metadata import metadata
+          from endstone_endkeep.repository.native import discover_native_binary
+          assert importlib.util.find_spec("amulet") is None
+          assert discover_native_binary().is_file()
           package = metadata("endstone-endkeep")
           assert package["Name"] == "endstone-endkeep"
           print(package["Name"], package["Version"])
@@ -75,12 +88,16 @@ jobs:
           uv venv /tmp/endkeep-offline-smoke --python 3.14
           /tmp/endkeep-offline-smoke/bin/python -m ensurepip --upgrade
           /tmp/endkeep-offline-smoke/bin/python -m pip install -r requirements-offline.txt
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --help
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo list
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify 2>/tmp/endkeep-verify-progress.log
+          unzip -q dist/endkeep-offline-linux_x86_64.zip -d build/offline-smoke
+          test -x build/offline-smoke/endkeep-replay
+          /tmp/endkeep-offline-smoke/bin/python -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --help
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo list
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify 2>/tmp/endkeep-verify-progress.log
           grep -q "Verifying objects:" /tmp/endkeep-verify-progress.log
           grep -q "100%" /tmp/endkeep-verify-progress.log
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-restored
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-restored
+          /tmp/endkeep-wheel-smoke/bin/python -m endstone_endkeep.offline.cli --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-wheel-restored --profile compact
           test -f /tmp/endkeep-restored/level.dat
           test -d /tmp/endkeep-restored/db
           .venv/bin/python - <<'PY'
@@ -93,11 +110,11 @@ jobs:
               storage / "raw" / "20261006-200000"
           )
           PY
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo delete 20261006-163000 --yes
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo rollover 20261006-200000 --yes
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify
-          /tmp/endkeep-offline-smoke/bin/python dist/endkeep-offline.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-rolled
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo delete 20261006-163000 --yes
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo rollover 20261006-200000 --yes
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify
+          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-rolled
           test -d /tmp/endkeep-rolled/db
 
       - name: Upload artifacts
@@ -106,8 +123,57 @@ jobs:
           name: endkeep-${{ github.run_id }}
           path: |
             dist/*.whl
-            dist/endkeep-offline.py
-            dist/requirements-offline.txt
+            dist/*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+
+  windows-native:
+    name: Windows native build & package
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+      - name: Install test dependencies
+        run: |
+          uv venv .venv --python 3.14
+          uv pip install --python .venv/Scripts/python.exe -e ".[dev]"
+      - name: Build native engine
+        uses: ./.github/actions/native-engine
+      - name: Run native regression suite
+        run: |
+          export ENDKEEP_NATIVE_REPLAY="$(cygpath -w "$PWD/build/native-bundle/bin/endkeep-replay.exe")"
+          .venv/Scripts/python.exe -m pytest
+      - name: Package and smoke test
+        run: |
+          ENDKEEP_NATIVE_BUNDLE="$(cygpath -w "$PWD/build/native-bundle")" .venv/Scripts/python.exe -m build --wheel
+          .venv/Scripts/python.exe tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
+          mv build/endkeep-offline-*.zip dist/
+          .venv/Scripts/python.exe tests/standalone_fixture.py build/fixture
+          uv venv build/wheel-smoke --python 3.14
+          uv pip install --python build/wheel-smoke/Scripts/python.exe --no-deps dist/*.whl
+          uv pip install --python build/wheel-smoke/Scripts/python.exe -r requirements-offline.txt tomlkit
+          build/wheel-smoke/Scripts/python.exe -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
+          .venv/Scripts/python.exe tests/standalone_fixture.py build/controller-smoke --raw-only
+          build/wheel-smoke/Scripts/python.exe tests/packaged_controller_smoke.py build/controller-smoke
+          build/wheel-smoke/Scripts/python.exe -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored --profile fast
+          unzip -q dist/endkeep-offline-win_amd64.zip -d build/offline-smoke
+          build/wheel-smoke/Scripts/python.exe build/offline-smoke/endkeep-offline.py --repo build/fixture/repo restore build/offline-restored --profile compact
+          (cd dist; sha256sum *.whl *.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: endkeep-windows-${{ github.run_id }}
+          path: |
+            dist/*.whl
+            dist/*.zip
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14

@@ -1,0 +1,42 @@
+name: Build native engine
+description: Build the pinned Bedrock LevelDB engine and install its distributable bundle
+runs:
+  using: composite
+  steps:
+    - name: Build Linux native bundle
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        docker run --rm -v "$PWD:/io" -w /io quay.io/pypa/manylinux_2_28_x86_64 \
+          bash tools/native_engine/build-linux.sh
+        sudo chown -R "$(id -u):$(id -g)" build
+    - name: Build Windows native bundle
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        $PSNativeCommandUseErrorActionPreference = $true
+        if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+          choco install nasm --no-progress -y
+          $env:Path += ";C:\Program Files\NASM"
+        }
+        New-Item -ItemType Directory -Force build/isa-l-prefix/include, build/isa-l-prefix/lib | Out-Null
+        git clone https://github.com/intel/isa-l.git build/isa-l
+        git -C build/isa-l checkout c387163fcbca62701d646149564c550c78a4f985
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (-not $vs) { throw "MSVC not found" }
+        $source = (Resolve-Path build/isa-l).Path
+        $cmd = 'call "{0}\VC\Auxiliary\Build\vcvars64.bat" && cd /d "{1}" && nmake /f Makefile.nmake static CFLAGS_REL="/O2 /DNDEBUG /Z7 /Gy /MD"' -f $vs,$source
+        & cmd.exe /d /c $cmd
+        Copy-Item build/isa-l/include/igzip_lib.h build/isa-l-prefix/include/
+        Copy-Item build/isa-l/isa-l_static.lib build/isa-l-prefix/lib/isal.lib
+        Copy-Item build/isa-l/LICENSE build/isa-l-prefix/
+        $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+        if (-not $vcpkg) { throw "vcpkg installation not found" }
+        & "$vcpkg/vcpkg.exe" install openssl:x64-windows-static-md --disable-metrics
+        # Use the actual installed compiler environment, not a hard-coded VS generator.
+        $prefix = "$PWD/build/isa-l-prefix"
+        $bundle = "$PWD/build/native-bundle"
+        $build = 'call "{0}\VC\Auxiliary\Build\vcvars64.bat" && cmake -S tools/native_engine -B build/native-ci -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE={1}/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md "-DENDKEEP_ISAL_PREFIX={2}" "-DENDKEEP_OPENSSL_LICENSE={1}/installed/x64-windows-static-md/share/openssl/copyright" && cmake --build build/native-ci --parallel 2 && ctest --test-dir build/native-ci --output-on-failure && cmake --install build/native-ci --component endkeep-native --prefix "{3}"' -f $vs,$vcpkg,$prefix,$bundle
+        & cmd.exe /d /c $build

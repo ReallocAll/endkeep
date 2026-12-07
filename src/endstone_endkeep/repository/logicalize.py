@@ -13,7 +13,9 @@ from endstone_endkeep.logical.sidecar import SidecarStats, write_sidecar
 from endstone_endkeep.staging.clone import clone_world, remove_processing_clone
 from endstone_endkeep.staging.metadata import RawSnapshotMetadata, load_raw_snapshot
 
+from .latest_cache import LatestStateCache
 from .manifest import ManifestStore, RepositoryManifest, SnapshotNode, snapshot_order_key
+from .native import NativeLogicalizer
 from .objects import ObjectMetadata, ObjectStore
 from .progress import JobCancelled
 from .reader import RepositoryReader
@@ -57,8 +59,13 @@ class Logicalizer:
         *,
         compression_level: int,
         compression_threads: int,
+        native_binary: Path | None = None,
+        native_fanin: int | None = None,
+        native_cache: bool = True,
+        cache_min_free_bytes: int = 0,
     ) -> None:
         self.storage_root = storage_root
+        self.cache_min_free_bytes = cache_min_free_bytes
         self.repo_root = storage_root / "repo"
         self.work_root = storage_root / "work"
         self.manifests = ManifestStore(self.repo_root)
@@ -67,7 +74,12 @@ class Logicalizer:
             compression_level=compression_level,
             compression_threads=compression_threads,
         )
+        self.objects.adaptive_compression = native_binary is not None
         self.reader = RepositoryReader(self.objects)
+        cache = LatestStateCache(storage_root / "latest-state") if native_binary and native_cache else None
+        self.native = (
+            NativeLogicalizer(native_binary, self.objects, fanin=native_fanin, cache=cache) if native_binary else None
+        )
 
     def logicalize(
         self,
@@ -89,6 +101,9 @@ class Logicalizer:
             ):
                 raise ValueError(f"raw snapshot {raw.snapshot_id} is not newer than repository tail {tail.snapshot}")
 
+        if self.native is not None and self.native.cache is not None:
+            if shutil.disk_usage(self.storage_root).free < self.cache_min_free_bytes + raw.manifest.total_bytes:
+                self.native.cache.discard()
         self._report(progress, "clone", None, None, None, raw.snapshot_id)
         clone_world(raw.path, raw.manifest.world_name, self.work_root, raw.snapshot_id, cancel_check=cancel_check)
         self._checkpoint(cancel_check)
@@ -128,6 +143,8 @@ class Logicalizer:
             RepositoryTransaction(self.manifests).commit(new_manifest)
             self._report(progress, "committed", None, None, None, raw.snapshot_id)
             self._checkpoint(cancel_check)
+            if self.native is not None and self.native.cache is not None:
+                self.native.cache.remember(db_path, node)
         except JobCancelled:
             cancelled = True
             raise
@@ -164,6 +181,8 @@ class Logicalizer:
         progress: LogicalizeProgress | None,
         cancel_check: CancelCheck | None,
     ) -> tuple[SnapshotNode, tuple[int, int, int, int]]:
+        if self.native is not None:
+            return self._create_native(raw, db_path, None, progress=progress, cancel_check=cancel_check)
         completed = 0
 
         def advance(amount: int) -> None:
@@ -213,6 +232,8 @@ class Logicalizer:
         progress: LogicalizeProgress | None,
         cancel_check: CancelCheck | None,
     ) -> tuple[SnapshotNode, tuple[int, int, int, int]]:
+        if self.native is not None:
+            return self._create_native(raw, db_path, current_manifest, progress=progress, cancel_check=cancel_check)
         stats = DiffStats()
         previous = self.reader.iter_state(current_manifest, cancel_check=cancel_check)
         previous_total = current_manifest.chain[-1].records
@@ -273,6 +294,36 @@ class Logicalizer:
                 captured_at=raw.captured_at,
             ),
             (stats.unchanged, stats.changed, stats.inserted, stats.deleted),
+        )
+
+    def _create_native(
+        self,
+        raw: RawSnapshotMetadata,
+        db_path: Path,
+        manifest: RepositoryManifest | None,
+        *,
+        progress: LogicalizeProgress | None,
+        cancel_check: CancelCheck | None,
+    ) -> tuple[SnapshotNode, tuple[int, int, int, int]]:
+        assert self.native is not None
+        stage = "scan+compress" if manifest is None else "diff+compress"
+        self._report(progress, stage, None, None, None, raw.snapshot_id)
+        metadata, stats = self.native.create(db_path, manifest, cancel_check=cancel_check)
+        self._checkpoint(cancel_check)
+        sidecar, _ = self._create_sidecar(raw, progress=progress, cancel_check=cancel_check)
+        return (
+            SnapshotNode(
+                snapshot=raw.snapshot_id,
+                world_name=raw.manifest.world_name,
+                type="base" if manifest is None else "delta",
+                object=metadata,
+                sidecar=sidecar,
+                state_sha256=stats["sha256"],
+                records=stats["records"],
+                value_bytes=stats["value_bytes"],
+                captured_at=raw.captured_at,
+            ),
+            (stats["unchanged"], stats["changed"], stats["inserted"], stats["deleted"]),
         )
 
     def _create_sidecar(

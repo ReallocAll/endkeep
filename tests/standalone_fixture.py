@@ -39,24 +39,32 @@ def add_raw(storage: Path, snapshot_id: str, state: list[tuple[bytes, bytes]], s
     )
 
 
-def build_fixture(storage: Path) -> None:
-    logicalizer = Logicalizer(storage, compression_level=6, compression_threads=1)
+def create_raw_fixture(storage: Path) -> None:
     add_raw(storage, "20261006-120000", [(b"a", b"1"), (b"b", b"2")], b"first")
-    logicalizer.logicalize(storage / "raw" / "20261006-120000")
     add_raw(
         storage,
         "20261006-163000",
         [(b"b", b"changed"), (b"c", b"3")],
         b"second",
     )
-    logicalizer.logicalize(storage / "raw" / "20261006-163000")
+
+
+def build_fixture(storage: Path) -> None:
+    logicalizer = Logicalizer(storage, compression_level=6, compression_threads=1)
+    create_raw_fixture(storage)
+    for snapshot in ("20261006-120000", "20261006-163000"):
+        logicalizer.logicalize(storage / "raw" / snapshot)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("storage", type=Path)
+    parser.add_argument("--raw-only", action="store_true")
     args = parser.parse_args()
-    build_fixture(args.storage)
+    if args.raw_only:
+        create_raw_fixture(args.storage)
+    else:
+        build_fixture(args.storage)
     return 0
 
 

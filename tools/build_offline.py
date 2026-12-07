@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import argparse
 import pprint
+import sysconfig
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 MODULES = (
     "bds/model.py",
@@ -12,6 +14,11 @@ MODULES = (
     "logical/sidecar.py",
     "logical/amulet_reader.py",
     "repository/objects.py",
+    "repository/native.py",
+    "repository/native_budget.py",
+    "repository/priority.py",
+    "repository/latest_cache.py",
+    "repository/progress.py",
     "repository/manifest.py",
     "repository/reader.py",
     "repository/transaction.py",
@@ -70,7 +77,7 @@ def _run() -> int:
         try:
             from {STANDALONE_NAMESPACE}.offline.cli import main
 
-            return main()
+            return main(standalone_dir=Path(__file__).resolve().parent)
         finally:
             sys.path.remove(temporary)
 
@@ -83,12 +90,33 @@ if __name__ == "__main__":
     output.chmod(0o755)
 
 
+def bundle_offline(script: Path, native_bundle: Path) -> Path:
+    platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
+    name = "endkeep-replay.exe" if platform.startswith("win_") else "endkeep-replay"
+    binary = native_bundle / "bin" / name
+    licenses = sorted((native_bundle / "licenses").glob("*.txt"))
+    if not binary.is_file() or len(licenses) != 7:
+        raise ValueError("incomplete native bundle")
+    archive = script.parent / f"endkeep-offline-{platform}.zip"
+    requirements = Path(__file__).resolve().parents[1] / "requirements-offline.txt"
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as output:
+        output.write(script, "endkeep-offline.py")
+        output.write(requirements, "requirements-offline.txt")
+        output.write(binary, name)
+        for notice in licenses:
+            output.write(notice, f"licenses/{notice.name}")
+    return archive
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=Path("dist/endkeep-offline.py"))
+    parser.add_argument("--native-bundle", type=Path)
     args = parser.parse_args()
     build(args.output)
     print(args.output)
+    if args.native_bundle:
+        print(bundle_offline(args.output, args.native_bundle))
     return 0
 
 

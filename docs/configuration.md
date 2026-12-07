@@ -15,9 +15,10 @@ first time. Edit the file to change schedules and storage options, then run
 | `retention.keep_last` | 28 | Also keep at least this many recent recovery points |
 | `storage.path` | `backups` | Backup directory, relative to the server unless absolute |
 | `storage.min_free_space_gib` | 5 | Minimum free disk space to keep available |
-| `worker.priority` | `background` | Background work priority |
+| `worker.priority` | `background` | Background repository thread and native child priority |
 | `logical.compression_level` | 6 | Compression level for stored backups |
-| `logical.compression_threads` | 4 | Compression threads |
+| `logical.compression_threads` | 4 | Maximum compression threads; reduced automatically according to available memory |
+| `logical.cache_latest_state` | true | Retain a disposable latest-state database to avoid replaying history during backup |
 | `raw.max_pending` | 18 | Maximum pending snapshots |
 | `raw.max_age_days` | 3 | Pending-snapshot age limit used when handling backlog pressure |
 | `verify.mode` | `normal` | Verification level during full maintenance (`normal` or `deep`) |

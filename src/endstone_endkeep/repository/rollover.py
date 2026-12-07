@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from endstone_endkeep.logical.format import BaseStats, write_base
 
@@ -9,6 +10,9 @@ from .manifest import ManifestStore, RepositoryManifest, SnapshotNode
 from .objects import ObjectStore
 from .reader import RepositoryReader
 from .transaction import RepositoryTransaction
+
+if TYPE_CHECKING:
+    from .native import NativeLogicalizer
 
 
 @dataclass(frozen=True)
@@ -28,11 +32,13 @@ class Rollover:
         objects: ObjectStore,
         *,
         fault_hook: Callable[[str], None] | None = None,
+        native: NativeLogicalizer | None = None,
     ) -> None:
         self.manifests = manifests
         self.objects = objects
         self.reader = RepositoryReader(objects)
         self.fault_hook = fault_hook
+        self.native = native
 
     def run(
         self,
@@ -64,15 +70,20 @@ class Rollover:
             if cancel_check is not None:
                 cancel_check()
 
-        state = self.reader.iter_state(manifest, snapshot=target.snapshot, cancel_check=cancel_check)
-        object_meta, stats = self.objects.create(
-            lambda stream: write_base(
-                stream,
-                state,
-                progress=advance if progress is not None or cancel_check is not None else None,
-            ),
-            cancel_check=cancel_check,
-        )
+        if self.native is not None:
+            prefix = RepositoryManifest(manifest.generation, manifest.chain[: first_retained_index + 1])
+            object_meta, stats = self.native.materialize_base(prefix, cancel_check=cancel_check)
+            advance(stats.records)
+        else:
+            state = self.reader.iter_state(manifest, snapshot=target.snapshot, cancel_check=cancel_check)
+            object_meta, stats = self.objects.create(
+                lambda stream: write_base(
+                    stream,
+                    state,
+                    progress=advance if progress is not None or cancel_check is not None else None,
+                ),
+                cancel_check=cancel_check,
+            )
         assert isinstance(stats, BaseStats)
 
         if (

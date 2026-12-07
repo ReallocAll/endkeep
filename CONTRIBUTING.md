@@ -22,5 +22,14 @@ on a disposable repository; see [Release checks](docs/manual-validation.md).
 For bugs, use [GitHub Issues](https://github.com/ReallocAll/endkeep/issues).
 For security reports, see [SECURITY.md](SECURITY.md).
 
-The upstream Amulet package currently contains version metadata rejected by
+The dev-only Amulet reference package contains version metadata rejected by
 some `uv lock` versions. Use `uv pip install` as above for development.
+
+
+Build the native engine with `tools/native_engine/CMakeLists.txt` and the pinned
+dependencies in `.github/actions/native-engine/action.yml`. Set
+`ENDKEEP_NATIVE_REPLAY` to the resulting executable when running tests.
+The regular wheel build requires `ENDKEEP_NATIVE_BUNDLE` to point at the
+installed engine bundle (including its dependency notices). Use
+`python -m build --wheel`; the wheel is platform-specific, but not tied to a
+Python minor version. Editable development installs retain the reference path.

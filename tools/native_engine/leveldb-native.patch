@@ -1,0 +1,173 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 359a846..071dc42 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -85,23 +85,13 @@ FetchContent_Declare(
+ )
+ FetchContent_MakeAvailable(zstd)
+ 
+-# Add zlib
+-set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+-FetchContent_Declare(
+-  zlib
+-  GIT_REPOSITORY https://github.com/madler/zlib.git
+-  GIT_TAG        51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+-)
+-FetchContent_MakeAvailable(zlib)
+-target_compile_definitions(zlibstatic PUBLIC ZLIB_CONST)
+-
+ set(BUILD_SHARED_LIBS ${_BUILD_SHARED_LIBS} CACHE BOOL "" FORCE)
+ 
+ include(CheckLibraryExists)
+ set(HAVE_CRC32C ON CACHE BOOL "" FORCE)
+ set(HAVE_SNAPPY ON CACHE BOOL "" FORCE)
+ set(HAVE_ZSTD ON CACHE BOOL "" FORCE)
+-set(HAVE_ZLIB ON CACHE BOOL "" FORCE)
++set(HAVE_ZLIB OFF CACHE BOOL "" FORCE)
+ check_library_exists(tcmalloc malloc "" HAVE_TCMALLOC)
+ 
+ include(CheckCXXSymbolExists)
+@@ -348,7 +338,6 @@ endif(HAVE_CLANG_THREAD_SAFETY)
+ target_link_libraries(leveldb crc32c)
+ target_link_libraries(leveldb snappy)
+ target_link_libraries(leveldb libzstd_static)
+-target_link_libraries(leveldb zlibstatic)
+ if(HAVE_TCMALLOC)
+   target_link_libraries(leveldb tcmalloc)
+ endif(HAVE_TCMALLOC)
+diff --git a/port/port_stdcxx.h b/port/port_stdcxx.h
+index 8e185bc..8a30d03 100644
+--- a/port/port_stdcxx.h
++++ b/port/port_stdcxx.h
+@@ -32,9 +32,7 @@
+ #define ZSTD_STATIC_LINKING_ONLY  // For ZSTD_compressionParameters.
+ #include <zstd.h>
+ #endif  // HAVE_ZSTD
+-#if HAVE_ZLIB
+-#include <zlib.h>
+-#endif // HAVE_ZLIB
++#include "deflate.hpp"
+ 
+ #include <cassert>
+ #include <condition_variable>  // NOLINT
+@@ -205,104 +203,12 @@ inline bool Zstd_Uncompress(const char* input, size_t length, char* output) {
+ 
+ inline bool Zlib_Compress(int level, const char* input, size_t length,
+                           std::string* output, uint8_t raw = 0) {
+-#if HAVE_ZLIB
+-  const size_t BUFSIZE = 128 * 1024;
+-  unsigned char temp_buffer[BUFSIZE];
+-  // reserve enough memory to not reallocate on the fly
+-  output->reserve(compressBound(length));
+-  z_stream strm;
+-  strm.zalloc = 0;
+-  strm.zfree = 0;
+-  strm.next_in = (unsigned char*)(input);
+-  strm.avail_in = (uint32_t)length;
+-  strm.next_out = temp_buffer;
+-  strm.avail_out = BUFSIZE;
+-  int res = deflateInit2(&strm, level, Z_DEFLATED, raw ? -15 : 15, 8,
+-                          Z_DEFAULT_STRATEGY);
+-  if (res != Z_OK) {
+-    return false;
+-  }
+-  while (strm.avail_in != 0) {
+-    res = deflate(&strm, Z_NO_FLUSH);
+-    if (res != Z_OK) {
+-      return false;
+-    }
+-    if (strm.avail_out == 0) {
+-      output->append(temp_buffer, temp_buffer + BUFSIZE);
+-      strm.next_out = temp_buffer;
+-      strm.avail_out = BUFSIZE;
+-    }
+-  }
+-  while (res == Z_OK) {
+-    if (strm.avail_out == 0) {
+-      output->append(temp_buffer, temp_buffer + BUFSIZE);
+-      strm.next_out = temp_buffer;
+-      strm.avail_out = BUFSIZE;
+-    }
+-    res = deflate(&strm, Z_FINISH);
+-  }
+-  if (res != Z_STREAM_END) {
+-    return false;
+-  }
+-  output->append(temp_buffer, temp_buffer + BUFSIZE - strm.avail_out);
+-  (void)deflateEnd(&strm);
+-  return true;
+-#else
+-  // Silence compiler warnings about unused arguments.
+-  (void)level;
+-  (void)input;
+-  (void)length;
+-  (void)output;
+-  (void)raw;
+-  return false;
+-#endif  // HAVE_ZLIB
++  return endkeep::deflate::compress_block(level, input, length, output, raw != 0);
+ }
+ 
+ inline bool Zlib_Uncompress(const char* input, size_t length,
+-                            std::string* output, uint8_t raw = 0)
+-{
+-#if HAVE_ZLIB
+-  const int CHUNK = 64 * 1024;
+-  int ret;
+-  size_t have;
+-  z_stream strm;
+-  unsigned char out[CHUNK];
+-  /* allocate inflate state */
+-  strm.zalloc = Z_NULL;
+-  strm.zfree = Z_NULL;
+-  strm.opaque = Z_NULL;
+-  strm.avail_in = (uint32_t)length;
+-  strm.next_in = (Bytef*)input;
+-  ret = inflateInit2(&strm, (raw ? -15 : 15));
+-  if (ret != Z_OK) {
+-    return false;
+-  }
+-  /* run inflate() on input until output buffer not full */
+-  do {
+-    strm.avail_out = CHUNK;
+-    strm.next_out = out;
+-    ret = ::inflate(&strm, Z_NO_FLUSH);
+-    if (ret == Z_NEED_DICT) {
+-      ret = Z_DATA_ERROR;
+-    }
+-    if (ret < 0) {
+-      (void)inflateEnd(&strm);
+-      return false;
+-    }
+-    have = CHUNK - strm.avail_out;
+-    output->append((char*)out, have);
+-  } while (strm.avail_out == 0);
+-  /* clean up and return */
+-  (void)inflateEnd(&strm);
+-  return ret == Z_STREAM_END;
+-#else
+-  // Silence compiler warnings about unused arguments.
+-  (void)input;
+-  (void)length;
+-  (void)output;
+-  (void)raw;
+-  return false;
+-#endif  // HAVE_ZLIB
++                            std::string* output, uint8_t raw = 0) {
++  return endkeep::deflate::decompress_block(input, length, output, raw != 0);
+ }
+ 
+ inline bool GetHeapProfile(void (*func)(void*, const char*, int), void* arg) {
+diff --git a/util/env_posix.cc b/util/env_posix.cc
+index ffd06c4..22e1984 100644
+--- a/util/env_posix.cc
++++ b/util/env_posix.cc
+@@ -778,7 +778,7 @@ class PosixEnv : public Env {
+ };
+ 
+ // Return the maximum number of concurrent mmaps.
+-int MaxMmaps() { return g_mmap_limit; }
++int MaxMmaps() { return 0; }
+ 
+ // Return the maximum number of read-only files to keep open.
+ int MaxOpenFiles() {

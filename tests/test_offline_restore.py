@@ -46,3 +46,12 @@ def test_restore_older_snapshot_ignores_corruption_after_target(tmp_path: Path) 
 
     with iter_visible_state(restored / "db") as state:
         assert list(state) == [(b"a", b"1"), (b"b", b"2")]
+
+
+def test_explicit_profile_requires_native_engine(tmp_path: Path) -> None:
+    import pytest
+
+    destination = tmp_path / "restored"
+    with pytest.raises(ValueError, match="require the native data engine"):
+        command_restore(tmp_path / "repo", destination, None, profile="compact")
+    assert not destination.exists()

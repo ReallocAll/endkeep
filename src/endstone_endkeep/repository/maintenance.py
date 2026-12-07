@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import shutil
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,10 +10,12 @@ from typing import Any, Literal
 
 from .gc import GcResult, collect_orphan_objects
 from .health import RepositoryHealth
+from .latest_cache import LatestStateCache
 from .lock import RepositoryLock
 from .logicalize import Logicalizer, LogicalizeResult
 from .manifest import ManifestStore
 from .mutation import SnapshotMutator
+from .native import validate_restore_profile
 from .objects import ObjectStore
 from .progress import JobCancelled, ProgressTracker
 from .raw_queue import RawLimitResult, RawQueue
@@ -23,7 +26,7 @@ from .rollover import Rollover, RolloverResult
 from .verify import RepositoryVerifier, VerifyReport
 
 MaintenanceMode = Literal["FULL", "LOGIC_ONLY"]
-JobKind = Literal["maintenance", "pre_capture", "verify", "mutation", "export", "cancelled"]
+JobKind = Literal["maintenance", "pre_capture", "verify", "mutation", "export", "cancelled", "startup", "refresh"]
 
 
 @dataclass(frozen=True)
@@ -52,6 +55,7 @@ class RepositoryJobResult:
     cancelled_kind: str | None = None
     mutation: dict[str, Any] | None = None
     export: dict[str, Any] | None = None
+    startup: dict[str, Any] | None = None
 
 
 class RepositoryService:
@@ -70,6 +74,9 @@ class RepositoryService:
         keep_last: int,
         verify_mode: str,
         tracker: ProgressTracker | None = None,
+        native_binary: Path | None = None,
+        cache_latest_state: bool = True,
+        initializer: Callable[[], None] | None = None,
     ) -> None:
         self.storage_root = storage_root
         self.repo_root = storage_root / "repo"
@@ -78,6 +85,9 @@ class RepositoryService:
             storage_root,
             compression_level=compression_level,
             compression_threads=compression_threads,
+            native_binary=native_binary,
+            native_cache=cache_latest_state,
+            cache_min_free_bytes=min_free_space_gib * 1024**3,
         )
         self.manifests: ManifestStore = self.logicalizer.manifests
         self.objects: ObjectStore = self.logicalizer.objects
@@ -87,13 +97,16 @@ class RepositoryService:
             max_age_days=max_age_days,
             min_free_space_gib=min_free_space_gib,
         )
+        self.cache_latest_state = cache_latest_state
         self.keep_days = keep_days
         self.keep_last = keep_last
         if verify_mode not in ("normal", "deep"):
             raise ValueError(f"invalid FULL verification mode: {verify_mode}")
         self.verify_mode = verify_mode
         self.tracker = tracker or ProgressTracker()
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="endkeep-repository")
+        self._executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="endkeep-repository", initializer=initializer
+        )
         self._future: Future[RepositoryJobResult] | None = None
         self._closed = False
         self._recover_after_cancel = False
@@ -101,8 +114,7 @@ class RepositoryService:
     @property
     def busy(self) -> bool:
         # A completed future remains occupied until poll() consumes it. This
-        # closes the completion-delivery window between Future.done() and the
-        # worker server moving the result into its explicit ACK queue.
+        # prevents a second job from replacing an unconsumed result.
         return self._future is not None
 
     def start_maintenance(self, mode: MaintenanceMode) -> bool:
@@ -136,37 +148,38 @@ class RepositoryService:
         """Read-only preview of a destructive operation under the repository lock."""
         self.health.require_healthy()
         with RepositoryLock(self.repo_root):
-            manifest = self.manifests.load_current()
-            if manifest is None:
-                raise ValueError("repository is empty")
-            index = RepositoryReader._index_of(manifest, snapshot)
-            if operation == "delete":
-                if len(manifest.chain) == 1:
-                    raise ValueError("cannot delete the only recovery point")
-                removed = [snapshot]
-                if index == 0:
-                    detail = f"replace BASE with {manifest.chain[1].snapshot}"
-                elif index == len(manifest.chain) - 1:
-                    detail = "remove tail DELTA"
-                else:
-                    detail = (
-                        f"bridge DELTA {manifest.chain[index - 1].snapshot} -> {manifest.chain[index + 1].snapshot}"
-                    )
-            elif operation == "rollover":
-                if index == 0:
-                    raise ValueError("selected snapshot is already the BASE")
-                removed = [node.snapshot for node in manifest.chain[:index]]
-                detail = f"promote {snapshot} to BASE"
+            return self.plan_manifest(self.manifests.load_current(), operation, snapshot)
+
+    @staticmethod
+    def plan_manifest(manifest, operation: str, snapshot: str) -> dict[str, Any]:
+        if manifest is None:
+            raise ValueError("repository is empty")
+        index = RepositoryReader._index_of(manifest, snapshot)
+        if operation == "delete":
+            if len(manifest.chain) == 1:
+                raise ValueError("cannot delete the only recovery point")
+            removed = [snapshot]
+            if index == 0:
+                detail = f"replace BASE with {manifest.chain[1].snapshot}"
+            elif index == len(manifest.chain) - 1:
+                detail = "remove tail DELTA"
             else:
-                raise ValueError(f"unknown mutation: {operation}")
-            return {
-                "generation": manifest.generation,
-                "operation": operation,
-                "snapshot": snapshot,
-                "detail": detail,
-                "removed": removed,
-                "remaining": len(manifest.chain) - len(removed),
-            }
+                detail = f"bridge DELTA {manifest.chain[index - 1].snapshot} -> {manifest.chain[index + 1].snapshot}"
+        elif operation == "rollover":
+            if index == 0:
+                raise ValueError("selected snapshot is already the BASE")
+            removed = [node.snapshot for node in manifest.chain[:index]]
+            detail = f"promote {snapshot} to BASE"
+        else:
+            raise ValueError(f"unknown mutation: {operation}")
+        return {
+            "generation": manifest.generation,
+            "operation": operation,
+            "snapshot": snapshot,
+            "detail": detail,
+            "removed": removed,
+            "remaining": len(manifest.chain) - len(removed),
+        }
 
     def start_mutation(self, operation: str, snapshot: str, expected_generation: int) -> bool:
         if self._closed or self.busy:
@@ -205,7 +218,9 @@ class RepositoryService:
                 self._checkpoint()
                 self.tracker.update(cancelable=name != "commit")
 
-            mutator = SnapshotMutator(self.manifests, self.objects, cancel_check=self._checkpoint, phase=phase)
+            mutator = SnapshotMutator(
+                self.manifests, self.objects, cancel_check=self._checkpoint, phase=phase, native=self.logicalizer.native
+            )
             updated = (
                 mutator.delete(manifest, snapshot) if operation == "delete" else mutator.rollover(manifest, snapshot)
             )
@@ -220,16 +235,17 @@ class RepositoryService:
             }
         return RepositoryJobResult(kind="mutation", mutation=result)
 
-    def start_export(self, snapshot: str) -> bool:
+    def start_export(self, snapshot: str, profile: str | None = None) -> bool:
+        validate_restore_profile(profile, self.logicalizer.native is not None)
         if self._closed or self.busy:
             return False
         # Never accept a destination path from an in-game command.
         if not re.fullmatch(r"[0-9]{8}-[0-9]{6}(?:-[0-9]{2})?", snapshot):
             raise ValueError("export requires an exact snapshot ID (YYYYMMDD-HHMMSS)")
-        accepted = self._submit("export", ("Restore", "Finalize"), self._run_export, snapshot)
+        accepted = self._submit("export", ("Restore", "Finalize"), self._run_export, snapshot, profile)
         return accepted
 
-    def _run_export(self, snapshot: str) -> RepositoryJobResult:
+    def _run_export(self, snapshot: str, profile: str | None = None) -> RepositoryJobResult:
         from endstone_endkeep.offline.cli import command_restore
 
         exports = self.storage_root / "exports"
@@ -291,10 +307,12 @@ class RepositoryService:
             destination,
             snapshot,
             show_progress=False,
+            profile=profile,
             preflight=preflight,
             space_guard=space_guard,
             progress=progress,
             cancel_check=self._checkpoint,
+            native_binary=self.logicalizer.native.binary if self.logicalizer.native else None,
         )
         self.tracker.update(stage="Finalize", detail="export complete", cancelable=True)
         return RepositoryJobResult(kind="export", export={"snapshot": snapshot, "destination": str(destination)})
@@ -376,6 +394,10 @@ class RepositoryService:
         if not committing:
             self._checkpoint()
 
+    def release_cache_if_needed(self, additional_bytes: int = 0) -> None:
+        if not self.cache_latest_state or not self.queue.free_space_allows(additional_bytes):
+            LatestStateCache(self.storage_root / "latest-state").discard()
+
     def _run_pre_capture(self, required_bytes: int) -> RepositoryJobResult:
         self.tracker.update(stage="Limits", detail="checking raw queue limits")
         self._checkpoint()
@@ -389,6 +411,7 @@ class RepositoryService:
             self._checkpoint()
 
         with RepositoryLock(self.repo_root):
+            self.release_cache_if_needed(required_bytes)
             if self.health.failed:
                 # Do not logicalize, evict or delete raw recovery points while the
                 # repository is known to be untrustworthy. Permit captures only
@@ -421,7 +444,7 @@ class RepositoryService:
         return report
 
     def _run_verify(self, deep: bool) -> RepositoryJobResult:
-        verifier = RepositoryVerifier(self.manifests, self.objects)
+        verifier = RepositoryVerifier(self.manifests, self.objects, native=self.logicalizer.native)
         if not deep:
             self.tracker.update(stage="Structure", detail="checking repository structure")
             self._checkpoint()
@@ -526,7 +549,7 @@ class RepositoryService:
                                     cancelable=True,
                                 )
 
-                        manifest, rollover = Rollover(self.manifests, self.objects).run(
+                        manifest, rollover = Rollover(self.manifests, self.objects, native=self.logicalizer.native).run(
                             manifest,
                             retention.first_retained_index,
                             progress=rollover_progress,
@@ -561,7 +584,7 @@ class RepositoryService:
                     self._checkpoint()
 
                 self._cleanup_stale_work()
-                verifier = RepositoryVerifier(self.manifests, self.objects)
+                verifier = RepositoryVerifier(self.manifests, self.objects, native=self.logicalizer.native)
                 if self.verify_mode == "deep":
                     object_done = 0
 

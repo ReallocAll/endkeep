@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from endstone_endkeep.logical.merge import hash_state
 
@@ -9,6 +10,9 @@ from .gc import referenced_object_hashes
 from .manifest import ManifestStore, RepositoryManifest, SnapshotNode
 from .objects import ObjectMetadata, ObjectStore
 from .reader import RepositoryReader
+
+if TYPE_CHECKING:
+    from .native import NativeLogicalizer
 
 type ObjectProgressCallback = Callable[[SnapshotNode, str, ObjectMetadata, int, int], None]
 type StateProgressCallback = Callable[[SnapshotNode, int, int], None]
@@ -28,10 +32,13 @@ class VerifyReport:
 
 
 class RepositoryVerifier:
-    def __init__(self, manifests: ManifestStore, objects: ObjectStore) -> None:
+    def __init__(
+        self, manifests: ManifestStore, objects: ObjectStore, *, native: NativeLogicalizer | None = None
+    ) -> None:
         self.manifests = manifests
         self.objects = objects
         self.reader = RepositoryReader(objects)
+        self.native = native
 
     def verify(
         self,
@@ -105,7 +112,7 @@ class RepositoryVerifier:
                     object_progress(node, role, metadata, 1, 1)
                 checked.add(metadata.logical_sha256)
 
-        for node in manifest.chain:
+        for index, node in enumerate(manifest.chain):
             completed_records = 0
             if state_progress is not None:
                 state_progress(node, 0, node.records)
@@ -125,10 +132,15 @@ class RepositoryVerifier:
                         current_node.records,
                     )
 
-            stats = hash_state(
-                self.reader.iter_state(manifest, snapshot=node.snapshot, cancel_check=cancel_check),
-                progress=advance_state if state_progress is not None or cancel_check is not None else None,
-            )
+            if self.native is not None:
+                prefix = RepositoryManifest(manifest.generation, manifest.chain[: index + 1])
+                stats = self.native.verify_state(prefix, cancel_check=cancel_check)
+                advance_state(stats.records)
+            else:
+                stats = hash_state(
+                    self.reader.iter_state(manifest, snapshot=node.snapshot, cancel_check=cancel_check),
+                    progress=advance_state if state_progress is not None or cancel_check is not None else None,
+                )
             if (
                 stats.sha256 != node.state_sha256
                 or stats.records != node.records

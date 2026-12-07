@@ -10,7 +10,7 @@ on Linux and Windows x86-64 with Endstone 0.11. For Endstone API usage, see
 - `src/endstone_endkeep/plugin.py` — plugin commands and lifecycle.
 - `src/endstone_endkeep/config.py` — configuration.
 - `src/endstone_endkeep/coordinator.py` and `staging/` — online snapshot capture.
-- `src/endstone_endkeep/repository/` and `worker/` — backup storage and background processing.
+- `src/endstone_endkeep/repository/` and `tools/native_engine/` — backup storage and background processing.
 - `src/endstone_endkeep/offline/` — standalone verification and recovery.
 - `tests/` — automated tests.
 
@@ -36,10 +36,11 @@ uv run --no-sync pytest
 - Update user documentation for visible behavior changes. Explain what server
   owners need to do; keep internal implementation notes out of usage guides.
 - Do not create releases or rewrite version tags unless explicitly requested.
-- Python 3.12/3.13/3.15 resolves pinned, SHA256-verified Amulet-LevelDB compatibility
-  Wheels from the dedicated GitHub Release. Test a clean EndKeep install without
-  pre-installing the dependency. The upstream Amulet version metadata currently prevents regenerating a
-  universal uv.lock; prefer `uv pip install` instead of `uv sync`.
+- Amulet-LevelDB compatibility wheels are dev-only independent reference fixtures.
+  Test the packaged native engine in a clean environment without Amulet.
+  Prefer `uv pip install` instead of `uv sync` for development. Native wheels
+  must include the engine and dependency license notices; never label them
+  platform-independent.
 - The eight-combination compatibility workflow is not a substitute for
   testing real BDS worlds, especially NTFS crash and directory metadata durability.
 

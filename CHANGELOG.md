@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+- Replace the long-lived Python worker and loopback RPC with an in-process repository controller and on-demand native subprocesses.
+- Cancel at a safe checkpoint on plugin reload, allowing the next controller to acquire exclusive ownership without blocking server ticks.
+- Verify logical and compressed object integrity in one native streaming pass.
+
+### Added
+- Native streaming backup and recovery engine for Linux and Windows x86-64.
+- Fast, balanced and compact restore profiles for online export and offline restore.
+- Optional latest-state cache, enabled by default, to avoid replaying history on every backup.
+
+### Changed
+- Bound memory use during historical replay, processing-clone copying and compression.
+- Preserve existing repository format and canonical hashes while accelerating backup, verification and recovery.
+- Distribute platform-specific Python wheels and offline bundles with the native executable; Amulet is now a development-only reference dependency.
+
 ## [0.3.2] - 2026-10-15
 
 ### Fixed
