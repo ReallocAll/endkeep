@@ -28,6 +28,13 @@
 
 namespace {
 using endkeep::require;
+std::filesystem::path path_arg(const char* text) {
+    return std::filesystem::u8path(text);
+}
+std::string db_path(const std::filesystem::path& path) {
+    const auto utf8 = path.u8string();
+    return std::string(utf8.begin(), utf8.end());
+}
 using endkeep::StateHash;
 using namespace std::string_view_literals;
 constexpr auto run_magic = "ENDKEEP\0RUN\1"sv;
@@ -391,7 +398,7 @@ public:
         options.block_size = 163840;
         options.compression = leveldb::kZlibRawCompression;
         leveldb::DB* db = nullptr;
-        check_status(leveldb::DB::Open(options, path.string(), &db));
+        check_status(leveldb::DB::Open(options, db_path(path), &db));
         db_.reset(db);
         leveldb::ReadOptions read;
         read.fill_cache = false;
@@ -530,7 +537,7 @@ void restore(const std::filesystem::path& destination, std::size_t batch_bytes,
     options.zlib_compression_level = profile_level;
     options.compression = leveldb::kZlibRawCompression;
     leveldb::DB* raw = nullptr;
-    auto status = leveldb::DB::Open(options, destination.string(), &raw);
+    auto status = leveldb::DB::Open(options, db_path(destination), &raw);
     require(status.ok(), status.ToString().c_str());
     std::unique_ptr<leveldb::DB> db(raw);
     leveldb::WriteBatch batch;
@@ -622,7 +629,7 @@ void logicalize(const std::filesystem::path& output, const std::filesystem::path
 }
 }
 
-int main(int argc, char** argv) {
+int run_main(int argc, char** argv) {
     try {
         if (argc > 1 && std::string_view(argv[1]) == "--parent-watch") {
             // The launching Python process owns the only write end of stdin.
@@ -642,41 +649,41 @@ int main(int argc, char** argv) {
             ++argv;
         }
         if (argc == 3 && std::string_view(argv[1]) == "--inspect-object") {
-            inspect_object(argv[2]);
+            inspect_object(path_arg(argv[2]));
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--bridge") {
             require(argc >= 8, "usage: --bridge OUTPUT LEVEL THREADS BASE [DELTA ...] FIRST SECOND");
             std::vector<std::filesystem::path> history;
-            for (int i = 5; i < argc; ++i) history.emplace_back(argv[i]);
-            bridge(argv[2], std::stoi(argv[3]), std::stoi(argv[4]), history);
+            for (int i = 5; i < argc; ++i) history.emplace_back(path_arg(argv[i]));
+            bridge(path_arg(argv[2]), std::stoi(argv[3]), std::stoi(argv[4]), history);
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--materialize-base") {
             require(argc >= 6, "usage: --materialize-base OUTPUT LEVEL THREADS BASE [DELTA ...]");
             std::vector<std::filesystem::path> history;
-            for (int i = 5; i < argc; ++i) history.emplace_back(argv[i]);
-            materialize_base(argv[2], std::stoi(argv[3]), std::stoi(argv[4]), history);
+            for (int i = 5; i < argc; ++i) history.emplace_back(path_arg(argv[i]));
+            materialize_base(path_arg(argv[2]), std::stoi(argv[3]), std::stoi(argv[4]), history);
             return 0;
         }
         if (argc == 3 && std::string_view(argv[1]) == "--scan") {
-            scan_database(argv[2]);
+            scan_database(path_arg(argv[2]));
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--restore-profile") {
             require(argc >= 6, "usage: --restore-profile DB BATCH_BYTES PROFILE BASE [DELTA ...]");
             const int level = endkeep::deflate::select_restore_profile(argv[4]);
             std::vector<std::filesystem::path> history;
-            for (int i = 5; i < argc; ++i) history.emplace_back(argv[i]);
-            restore(argv[2], std::stoull(argv[3]), history, level);
+            for (int i = 5; i < argc; ++i) history.emplace_back(path_arg(argv[i]));
+            restore(path_arg(argv[2]), std::stoull(argv[3]), history, level);
             return 0;
         }
         if (argc > 1 && (std::string_view(argv[1]) == "--logicalize" || std::string_view(argv[1]) == "--logicalize-cache")) {
             const bool cache = std::string_view(argv[1]) == "--logicalize-cache";
             require(argc >= 6 && (!cache || argc == 7), "usage: --logicalize OUTPUT DB LEVEL THREADS [BASE DELTA ...]");
             std::vector<std::filesystem::path> history;
-            if (!cache) for (int i = 6; i < argc; ++i) history.emplace_back(argv[i]);
-            logicalize(argv[2], argv[3], std::stoi(argv[4]), std::stoi(argv[5]), history, cache ? argv[6] : "");
+            if (!cache) for (int i = 6; i < argc; ++i) history.emplace_back(path_arg(argv[i]));
+            logicalize(path_arg(argv[2]), path_arg(argv[3]), std::stoi(argv[4]), std::stoi(argv[5]), history, cache ? path_arg(argv[6]) : std::filesystem::path{});
             return 0;
         }
         const bool summary = argc > 1 && std::string_view(argv[1]) == "--summarize";
@@ -684,12 +691,36 @@ int main(int argc, char** argv) {
         require(argc >= start + (summary ? 1 : 0),
                 "usage: endkeep-replay BASE [DELTA/RUN ...] | --summarize OUTPUT DELTA/RUN ...");
         std::vector<std::filesystem::path> paths;
-        for (int i = start; i < argc; ++i) paths.emplace_back(argv[i]);
-        if (summary) summarize(argv[2], paths);
-        else replay(argv[1], paths);
+        for (int i = start; i < argc; ++i) paths.emplace_back(path_arg(argv[i]));
+        if (summary) summarize(path_arg(argv[2]), paths);
+        else replay(path_arg(argv[1]), paths);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
     }
 }
+
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+    std::vector<std::string> storage;
+    storage.reserve(argc);
+    for (int i = 0; i < argc; ++i) {
+        const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, argv[i], -1, nullptr, 0, nullptr, nullptr);
+        if (!size) return EXIT_FAILURE;
+        std::string utf8(size, '\0');
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, argv[i], -1, utf8.data(), size, nullptr, nullptr))
+            return EXIT_FAILURE;
+        utf8.resize(size - 1);
+        storage.push_back(std::move(utf8));
+    }
+    std::vector<char*> args;
+    for (auto& value : storage) args.push_back(value.data());
+    return run_main(argc, args.data());
+}
+#else
+int main(int argc, char** argv) {
+    return run_main(argc, argv);
+}
+#endif

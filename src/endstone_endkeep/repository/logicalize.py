@@ -94,6 +94,11 @@ class Logicalizer:
         self._checkpoint(cancel_check)
 
         if current_manifest is not None:
+            # A valid cached state is not proof that the authoritative recovery
+            # chain is still present. Never discard RAW on a broken chain.
+            from .verify import RepositoryVerifier
+
+            RepositoryVerifier(self.manifests, self.objects).verify_structural(current_manifest)
             tail = current_manifest.chain[-1]
             if snapshot_order_key(raw.captured_at, raw.snapshot_id) <= snapshot_order_key(
                 tail.captured_at,

@@ -264,6 +264,8 @@ class ObjectStore:
     def verify_path(
         self, path: Path, metadata: ObjectMetadata, *, cancel_check: Callable[[], None] | None = None
     ) -> None:
+        if metadata.codec != "zstd":
+            raise ObjectStoreError(f"unsupported object codec: {metadata.codec}")
         actual = self._inspect_path(path, cancel_check=cancel_check)
         expected = (
             metadata.logical_sha256,

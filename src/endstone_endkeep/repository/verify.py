@@ -52,7 +52,7 @@ class RepositoryVerifier:
         if manifest is None:
             return VerifyReport(None, 0, 0, self._count_object_files(), deep)
 
-        self._verify_structural(manifest)
+        self.verify_structural(manifest)
         referenced = referenced_object_hashes(manifest)
         existing = {path.stem for path in self.objects.objects_root.glob("*/*.zst")}
         orphans = existing - referenced
@@ -73,13 +73,15 @@ class RepositoryVerifier:
             deep=deep,
         )
 
-    def _verify_structural(self, manifest: RepositoryManifest) -> None:
+    def verify_structural(self, manifest: RepositoryManifest) -> None:
         manifest.validate_chain()
         for node in manifest.chain:
             self._verify_metadata(node.object)
             self._verify_metadata(node.sidecar)
 
     def _verify_metadata(self, metadata: ObjectMetadata) -> None:
+        if metadata.codec != "zstd":
+            raise VerificationError(f"unsupported object codec: {metadata.codec}")
         if metadata.logical_bytes < 0 or metadata.compressed_bytes <= 0:
             raise VerificationError("object metadata contains invalid sizes")
         path = self.objects.path_for(metadata.logical_sha256)

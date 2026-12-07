@@ -50,6 +50,13 @@ def validate_restore_profile(profile: str | None, native_available: bool) -> Non
         raise ValueError("restore profiles require the native data engine")
 
 
+def windows_fanin(fanin: int, paths: list[Path]) -> int:
+    # Reserve room for the executable, destination, options, BASE and the
+    # additional bridge inputs. Count quoted UTF-16 units, not characters.
+    longest = max(len(subprocess.list2cmdline([str(path)]).encode("utf-16-le")) // 2 + 1 for path in paths)
+    return min(fanin, max(2, 30000 // longest - 8))
+
+
 class NativeLogicalizer:
     def __init__(
         self, binary: Path, objects: ObjectStore, *, fanin: int | None = None, cache: LatestStateCache | None = None
@@ -113,9 +120,18 @@ class NativeLogicalizer:
         if manifest is None:
             yield []
             return
+        for node in manifest.chain:
+            if node.object.codec != "zstd":
+                raise ValueError(f"unsupported object codec: {node.object.codec}")
         paths = [self.objects.path_for(node.object.logical_sha256) for node in manifest.chain]
         base, *deltas = paths
         fanin = self.fanin or choose_fanin(deltas, available_memory())
+        if os.name == "nt":
+            fanin = windows_fanin(fanin, [self.binary, work / "native-runs-xxxxxxxx" / "run-999999-999999.zst", *paths])
+        if len(deltas) <= fanin:
+            yield paths
+            return
+        work.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="native-runs-", dir=work) as root:
             directory = Path(root)
             generated: set[Path] = set()
@@ -249,8 +265,7 @@ class NativeLogicalizer:
         *,
         cancel_check: Callable[[], None] | None = None,
     ) -> StateStats:
-        work = self.objects.repo_root.parent / "work"
-        work.mkdir(parents=True, exist_ok=True)
+        work = self.objects.incoming_root
         with self.history(manifest, work, cancel_check) as history:
             result = self.run(list(map(str, history)), cancel_check)
         return StateStats(result["records"], result["value_bytes"], result["sha256"])
@@ -261,8 +276,7 @@ class NativeLogicalizer:
         *,
         cancel_check: Callable[[], None] | None = None,
     ) -> tuple[ObjectMetadata, BaseStats]:
-        work = self.objects.repo_root.parent / "work"
-        work.mkdir(parents=True, exist_ok=True)
+        work = self.objects.incoming_root
         with self.history(manifest, work, cancel_check) as history:
 
             def build(path: Path) -> tuple[ObjectMetadata, BaseStats]:
@@ -307,8 +321,7 @@ class NativeLogicalizer:
         *,
         cancel_check: Callable[[], None] | None = None,
     ) -> ObjectMetadata:
-        work = self.objects.repo_root.parent / "work"
-        work.mkdir(parents=True, exist_ok=True)
+        work = self.objects.incoming_root
         prefix = RepositoryManifest(manifest.generation, manifest.chain[:index])
         predecessor, successor = manifest.chain[index - 1], manifest.chain[index + 1]
         adjacent = [self.objects.path_for(node.object.logical_sha256) for node in manifest.chain[index : index + 2]]

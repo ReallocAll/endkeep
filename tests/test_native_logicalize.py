@@ -337,3 +337,87 @@ def test_native_object_inspection_matches_independent_hashes(binary: Path, tmp_p
         path.write_bytes(invalid)
         with pytest.raises(RuntimeError):
             native.inspect_object(path, None)
+
+
+@pytest.mark.parametrize("damage", ["missing", "short", "codec", "sidecar"])
+def test_cache_cannot_commit_over_broken_history(binary: Path, tmp_path: Path, damage: str) -> None:
+    import json
+
+    native = Logicalizer(tmp_path, compression_level=6, compression_threads=1, native_binary=binary)
+    native.logicalize(_raw_snapshot(tmp_path, "20261006-120000", [(b"a", b"original")]))
+    manifest = native.manifests.load_current()
+    assert manifest is not None and native.native.cache.database.is_dir()
+    node = manifest.chain[0]
+    path = native.objects.path_for(node.object.logical_sha256)
+    if damage == "missing":
+        path.unlink()
+    elif damage == "short":
+        path.write_bytes(b"short")
+    elif damage == "sidecar":
+        native.objects.path_for(node.sidecar.logical_sha256).unlink()
+    else:
+        path = native.manifests.manifests_root / "manifest-00000001.json"
+        data = json.loads(path.read_text())
+        data["chain"][0]["object"]["codec"] = "unknown"
+        path.write_text(json.dumps(data))
+    raw = _raw_snapshot(tmp_path, "20261006-120100", [(b"a", b"new")])
+    with pytest.raises(RuntimeError):
+        native.logicalize(raw)
+    assert raw.is_dir()
+    assert native.manifests.load_current().generation == 1
+
+
+def test_native_offline_verify_does_not_use_sibling_work(binary: Path, tmp_path: Path) -> None:
+    from endstone_endkeep.offline.cli import command_verify
+
+    native = Logicalizer(tmp_path / "backup", compression_level=6, compression_threads=1, native_binary=binary)
+    native.logicalize(_raw_snapshot(native.storage_root, "20261006-120000", [(b"a", b"one")]))
+    native.logicalize(_raw_snapshot(native.storage_root, "20261006-120100", [(b"a", b"two")]))
+    repo = tmp_path / "repo"
+    native.repo_root.rename(repo)
+    (tmp_path / "work").write_text("unrelated")
+    assert command_verify(repo, native_binary=binary) == 0
+    assert (tmp_path / "work").read_text() == "unrelated"
+
+
+def test_native_unicode_paths(binary: Path, tmp_path: Path) -> None:
+    import shutil
+
+    from endstone_endkeep.offline.cli import command_restore, command_verify
+
+    # Build fixture at an ASCII path using the independent reference, then move
+    # RAW into a path with characters outside common Windows ANSI codepages.
+    seed = tmp_path / "seed"
+    raw = _raw_snapshot(seed, "20261006-120000", [(b"a", b"one")])
+    storage = tmp_path / "\u5907\u4efd-\U0001f30d-\u0416"
+    target = storage / "raw" / raw.name
+    target.parent.mkdir(parents=True)
+    shutil.move(raw, target)
+    native = Logicalizer(storage, compression_level=6, compression_threads=1, native_binary=binary)
+    native.logicalize(target)
+    assert command_verify(native.repo_root, native_binary=binary) == 0
+    destination = tmp_path / "\u6062\u590d-\U0001f30d"
+    assert command_restore(native.repo_root, destination, None, native_binary=binary) == 0
+    # Reopen through native scan; independent Amulet reader need not support Unicode.
+    assert native.native.run(["--scan", str(destination / "db")], None)["records"] == 1
+
+
+def test_windows_fanin_bounds_quoted_command_length() -> None:
+    import subprocess
+    from pathlib import PureWindowsPath
+
+    from endstone_endkeep.repository.native import windows_fanin
+
+    root = PureWindowsPath("C:/Users/Developer/Long Project Directory") / ("x" * 75) / ("y" * 44) / "backups"
+    paths = [root / "repo" / "objects" / "00" / (f"{i:064x}.zst") for i in range(129)]
+    fanin = windows_fanin(128, paths)
+    assert 2 <= fanin < 128
+    arguments = [
+        "endkeep-replay.exe",
+        "--restore-profile",
+        str(root / "exports" / "snapshot" / "db"),
+        "4194304",
+        "fast",
+    ]
+    arguments += list(map(str, paths[: fanin + 1]))
+    assert len(subprocess.list2cmdline(arguments).encode("utf-16-le")) // 2 + 1 <= 32767

@@ -272,3 +272,32 @@ def test_cancelled_raw_can_retry_in_same_service(tmp_path: Path, monkeypatch, st
     finally:
         release.set()
         service.close()
+
+
+def test_clone_destination_open_failure_closes_source(tmp_path: Path, monkeypatch) -> None:
+    import os
+
+    from endstone_endkeep.staging.clone import _copy_reflink_or_bytes
+
+    source, destination = tmp_path / "source", tmp_path / "destination"
+    source.write_bytes(b"source")
+    destination.write_bytes(b"existing")
+    opened = []
+    closed = []
+    original_open, original_close = os.open, os.close
+
+    def track_open(*args, **kwargs):
+        fd = original_open(*args, **kwargs)
+        opened.append(fd)
+        return fd
+
+    def track_close(fd):
+        closed.append(fd)
+        return original_close(fd)
+
+    monkeypatch.setattr(os, "open", track_open)
+    monkeypatch.setattr(os, "close", track_close)
+    with pytest.raises(FileExistsError):
+        _copy_reflink_or_bytes(source, destination)
+    assert opened == closed
+    assert destination.read_bytes() == b"existing"
