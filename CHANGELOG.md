@@ -6,19 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-- Replace the long-lived Python worker and loopback RPC with an in-process repository controller and on-demand native subprocesses.
-- Cancel at a safe checkpoint on plugin reload, allowing the next controller to acquire exclusive ownership without blocking server ticks.
-- Verify logical and compressed object integrity in one native streaming pass.
-
 ### Added
 - Native streaming backup and recovery engine for Linux and Windows x86-64.
 - Fast, balanced and compact restore profiles for online export and offline restore.
-- Optional latest-state cache, enabled by default, to avoid replaying history on every backup.
+- Optional latest-state database cache, enabled by default, to avoid replaying history for each backup.
 
 ### Changed
-- Bound memory use during historical replay, processing-clone copying and compression.
-- Preserve existing repository format and canonical hashes while accelerating backup, verification and recovery.
-- Distribute platform-specific Python wheels and offline bundles with the native executable; Amulet is now a development-only reference dependency.
+- Replace the persistent Python worker with a background repository controller and on-demand native processes. Reload cancels work at safe checkpoints without waiting on the server thread.
+- Stream verification and historical recovery with bounded memory while preserving the existing repository format and state hashes.
+- Ship platform-specific wheels and offline bundles containing the native engine. Amulet is only required for development reference tests.
+
+### Fixed
+- Preserve pending snapshots when the authoritative recovery chain is incomplete, even if the latest-state cache is valid.
+- Reject unsupported object codecs during repository verification and recovery.
+- Handle Unicode paths and long replay command lines on Windows.
+- Avoid offline temporary-directory conflicts and close file descriptors when a processing clone cannot be created.
 
 ## [0.3.2] - 2026-10-15
 

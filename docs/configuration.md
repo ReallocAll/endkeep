@@ -18,7 +18,7 @@ first time. Edit the file to change schedules and storage options, then run
 | `worker.priority` | `background` | Background repository thread and native child priority |
 | `logical.compression_level` | 6 | Compression level for stored backups |
 | `logical.compression_threads` | 4 | Maximum compression threads; reduced automatically according to available memory |
-| `logical.cache_latest_state` | true | Retain a disposable latest-state database to avoid replaying history during backup |
+| `logical.cache_latest_state` | `true` | Retain a disposable latest-state database to avoid replaying history during backup |
 | `raw.max_pending` | 18 | Maximum pending snapshots |
 | `raw.max_age_days` | 3 | Pending-snapshot age limit used when handling backlog pressure |
 | `verify.mode` | `normal` | Verification level during full maintenance (`normal` or `deep`) |
@@ -29,6 +29,10 @@ enough **or** among the newest `keep_last` snapshots.
 When the pending snapshot queue or disk limit is reached, EndKeep may refuse
 new backups rather than remove unprocessed recovery points. Monitor `/backup status`
 and ensure maintenance completes successfully.
+
+The latest-state cache can use roughly one additional world's worth of disk
+space. It is not a recovery point and can be rebuilt from the repository.
+Disable it with `logical.cache_latest_state = false` if disk space is limited.
 
 For the complete default file, see
 [config.toml](../src/endstone_endkeep/config.toml).

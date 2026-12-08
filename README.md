@@ -10,6 +10,9 @@ without storing a complete world copy each time, and lets you restore an earlier
 
 Requires **Endstone 0.11** and **Python 3.12–3.15**.
 
+These instructions describe the native-engine version on `main`. For older
+releases, use the documentation at the corresponding release tag.
+
 Download the x86-64 plugin `.whl` matching your operating system from [Releases](https://github.com/ReallocAll/endkeep/releases/latest).
 Installation requires internet access.
 
@@ -58,7 +61,7 @@ Automatic backups are enabled by default.
 
 In a real-world Bedrock server test spanning **156.2 hours**, **38 recovery points used just 0.721 GiB** with EndKeep, compared with **23.009 GiB** for 38 independently compressed full backups (TAR + Zstd-6).
 
-That's **96.87% less storage** — **31.90× smaller** than independent full backups. Savings depend on world activity and backup history.
+That's **96.87% less storage** — **31.90× smaller** than independent full backups. This October 2026 benchmark predates the native engine and excludes its optional latest-state cache. Savings depend on world activity and backup history.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/2026-10-38-snapshots/cumulative-storage-dark.svg">

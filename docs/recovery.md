@@ -57,9 +57,8 @@ every profile restores and verifies the same logical world state.
 | `balanced` | Trade some restore speed for a smaller world |
 | `compact` | Prefer a smaller world, with slower reconstruction |
 
-For example, use `/backup export <id> compact` or
-`endkeep-offline.py --repo "$REPO" restore /path/to/restored-world --profile compact`.
-
+For example, use `/backup export <id> compact` or add `--profile compact`
+to the offline restore command above.
 
 After restoration, copy the restored world into your server's worlds directory
 as a separate world, select it in `server.properties` and check that it loads

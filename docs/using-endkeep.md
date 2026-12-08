@@ -5,11 +5,9 @@ It stores snapshots in the directory configured by `storage.path` (default: `bac
 
 ## Getting started
 
-Follow the [installation instructions](../README.md#installation): Windows uses
-command-line installation; Linux also supports placing the wheel in `plugins/`.
-
-Check `/backup status`, take a snapshot with `/backup create`, and run
-`/backup maintenance` to process it. View recovery points with `/backup list`.
+Follow the [installation and quick-start instructions](../README.md#installation).
+Existing repositories can be used without a format conversion. Stop the
+server before upgrading and keep an independent copy of the repository.
 
 ## Commands
 
@@ -24,7 +22,7 @@ Commands are available to the console and operators by default (`endkeep.admin`)
 | `/backup maintenance full` | Also apply retention and run configured verification |
 | `/backup verify` | Check repository structure |
 | `/backup verify deep` | Check stored data and restore history more thoroughly |
-| `/backup export <id>` | Export a recovery point to a separate world directory |
+| `/backup export <id> [fast\|balanced\|compact]` | Export a recovery point to a separate world directory |
 | `/backup delete <id>` | Preview deleting a recovery point |
 | `/backup rollover <id>` | Preview discarding recovery points older than the selected one |
 | `/backup confirm` | Confirm the most recent delete or rollover preview |
