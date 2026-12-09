@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 ### Added
 - Native streaming backup and recovery engine for Linux and Windows x86-64.
 - Fast, balanced and compact restore profiles for online export and offline restore.
