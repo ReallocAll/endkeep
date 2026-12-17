@@ -2,8 +2,8 @@
 
 Bug reports, fixes and documentation improvements are welcome.
 
-EndKeep requires Endstone 0.11 and Python 3.12–3.15.
-Run these commands to set up a development checkout.
+EndKeep requires Endstone 0.11 and Python 3.12–3.15. Install Git and
+[uv](https://docs.astral.sh/uv/) before setting up a development checkout.
 
 ```sh
 git clone https://github.com/ReallocAll/endkeep.git
@@ -28,9 +28,9 @@ Use `uv pip install` as shown above.
 
 ## Native engine
 
-Editable installs support the Python reference implementation. To exercise the
-[native engine](tools/native_engine/README.md) or package a wheel, build the
-engine bundle first. Start from a clean checkout with the development environment
+Editable installs support the Python reference implementation. Build the
+[native engine](tools/native_engine/README.md) bundle to test the native path or
+package a release wheel. Start from a clean checkout with the development environment
 above. Run the following commands from the repository root.
 
 ### Linux x86-64
@@ -73,6 +73,6 @@ uv run --no-sync python -m build --wheel
 uv run --no-sync python tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
 ```
 
-Check the wheel and offline archive in a clean environment without Amulet.
+Test the wheel and offline archive in a clean environment without Amulet.
 See the [release workflow](.github/workflows/release.yml) for the platform
 checks and Linux wheel repair step.

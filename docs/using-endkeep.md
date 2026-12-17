@@ -14,7 +14,7 @@ A backup has two stages.
    about as much space as the world. A change made just before capture may
    still be in memory.
 2. **Maintenance.** EndKeep processes each pending snapshot and commits it to
-   `repo/`. It now appears in `/backup list` as a **recovery point** you can
+   `repo/`. Once committed, it appears in `/backup list` as a **recovery point** you can
    export or restore. EndKeep then removes the processed copy from `raw/`.
 
 The default schedule uses the server's local time.
@@ -51,7 +51,7 @@ raw_pending=1 generation=None snapshots=0
 | `repository` | The current background job, or `idle`. Active jobs show progress below the status line. |
 | `health` | `HEALTHY` means no known repository failure. Investigate [a failed check](#disk-space-and-backup-health) before changing history. |
 | `raw_pending` | Snapshots on disk waiting for processing. Here, one is waiting. |
-| `snapshots` | Recovery points in `/backup list`. The list is empty until maintenance commits the first snapshot. |
+| `snapshots` | Recovery points in `/backup list`. The list is empty until the first snapshot is committed. |
 | `generation` | The revision of the stored history. `None` means there is no committed history yet. |
 
 **Before a server update or a large edit**, you may want a recovery point right away.
@@ -81,11 +81,15 @@ Run these from the server console or as an operator. The permission is `endkeep.
 | `/backup reload` | Reload the configuration while EndKeep is idle. |
 
 Before deleting history, keep an [independent copy](recovery.md#copy-your-backups).
-Review the affected IDs and run `/backup confirm` from the same account or console.
-Previews have no time limit. A new preview replaces the previous one. Preview
-again if `generation` changes, the plugin reloads or the server restarts.
-You can cancel exports and uncommitted deletions or rollovers. Cancellation
-cannot undo a committed change.
+Review the preview, which shows up to four affected IDs and the number of any
+additional points. Run `/backup confirm` from the same account or console only
+if you want to proceed. Previews have no time limit; a new preview replaces the
+previous one. Preview again if `generation` changes, the plugin reloads or the
+server restarts.
+
+`/backup cancel` requests cancellation of a running repository task that supports
+it, such as an export or an in-progress history change. It does not clear an
+unconfirmed preview or undo a committed change.
 
 ## Disk space and backup health
 
@@ -95,11 +99,6 @@ cannot undo a committed change.
 - **Pending count keeps growing.** Look for the first failed snapshot in the log.
   EndKeep stops processing at that snapshot to preserve the order of the backups.
   If you recently changed the world name, check the [recovery instructions](recovery.md#resume-backups).
-- **Duplicate ID.** If the log says a snapshot is `not newer than repository tail`
-  and its ID is already listed, [preserve the pending snapshot](recovery.md#pending-snapshots)
-  before reloading or restarting. Startup can remove a pending folder with an
-  already committed ID. This can happen if two captures and the maintenance
-  between them all fit within one second.
 - **`health=FAILED`.** Preserve the backup folder and investigate the logged error.
   EndKeep blocks maintenance and history changes until `/backup verify deep` passes.
   Never delete the health marker to bypass this check.
@@ -125,7 +124,7 @@ Existing repositories work without a format conversion. After restarting, check
 ## Server shutdown and plugin reload
 
 On shutdown or plugin reload, EndKeep stops background work at a safe point.
-A change already being committed finishes first. On startup, EndKeep checks
+A repository commit already in progress is allowed to finish. On startup, EndKeep checks
 the last committed history, removes incomplete captures and cleans up raw
 folders whose IDs are already committed. Other pending snapshots remain
 available for maintenance.

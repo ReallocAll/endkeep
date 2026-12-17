@@ -4,10 +4,10 @@
 
 [![Build](https://github.com/ReallocAll/endkeep/actions/workflows/build.yml/badge.svg)](https://github.com/ReallocAll/endkeep/actions/workflows/build.yml)
 
-EndKeep backs up your Minecraft Bedrock world while players stay online.
-It's an incremental backup plugin for [Endstone](https://github.com/EndstoneMC/endstone).
-After the first backup, it stores the changes so you can keep more history
-without saving a full copy every time.
+EndKeep is an incremental backup plugin for [Endstone](https://github.com/EndstoneMC/endstone)
+that backs up your Minecraft Bedrock world while players stay online. After the
+first backup, it stores only the changes, so you can keep more history without
+saving a full copy every time.
 
 [Download](https://github.com/ReallocAll/endkeep/releases/latest) · [Installation](#installation) · [Quick start](#quick-start) · [Restore a world](docs/recovery.md)
 
@@ -31,16 +31,16 @@ pending snapshots and exports. Savings vary with world activity.
 
 ## Features
 
-- Back up automatically four times a day by default, or take a snapshot before a big edit.
-- Schedule maintenance for quieter hours. A separate process handles database compression and recovery.
-- Check backups for damage and restore an earlier world to a separate folder.
-- Choose how long to keep backups or [delete just one](docs/using-endkeep.md#commands) without losing the others.
+- Capture the world four times a day by default, or take an extra backup before a big edit.
+- Schedule maintenance for quieter hours. The native engine runs in separate processes.
+- Verify your backups and restore an earlier world to a separate folder.
+- Set a retention policy or [delete an individual recovery point](docs/using-endkeep.md#commands).
 - [Restore without Endstone](docs/recovery.md#restore-without-endstone) if the server won't start.
 
 ## Installation
 
 You'll need **Endstone 0.11**, **Python 3.12–3.15**, and internet access to install dependencies.
-Download the `.whl` for your platform from the [latest release](https://github.com/ReallocAll/endkeep/releases/latest).
+Download the wheel (`.whl`) for your platform from the [latest release](https://github.com/ReallocAll/endkeep/releases/latest).
 The `endkeep-offline-*.zip` files are for recovery. If you're
 [updating EndKeep](docs/using-endkeep.md#updating-endkeep), make a copy of your backups first.
 
@@ -57,17 +57,17 @@ Python environment that runs Endstone. In the download directory, replace
 python -m pip install --upgrade "./FILE.whl"
 ```
 
-Restart Endstone after installation.
+Start Endstone after installation.
 
 ## Quick start
 
-Automatic backups are enabled by default. To try one now, use the server
-console or an operator account. Wait for each step to finish. Use
+Automatic backups are enabled by default. To take your first backup, use the
+server console or an operator account. Wait for each step to finish, and use
 `/backup status` to check progress.
 
-1. Check `/backup status` for `enabled=True`, `capture=idle`, `repository=idle` and `health=HEALTHY`.
+1. Run `/backup status`. Check that backups are enabled (`enabled=True`), both capture and repository are `idle`, and `health=HEALTHY`.
 2. Run `/backup create`. Wait for `Snapshot <id> captured` in the server log.
-3. Once the repository is idle, run `/backup maintenance`. Wait for `maintenance complete` with `failures=0`.
+3. Once capture and repository work are idle, run `/backup maintenance`. Wait for `maintenance complete` with `failures=0`.
 4. Run `/backup list` and check that the new ID appears. You can now [export that world](docs/recovery.md#export-from-a-running-server).
 
 Normally, [scheduled maintenance](docs/using-endkeep.md#automatic-backups) handles

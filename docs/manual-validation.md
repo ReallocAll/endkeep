@@ -50,7 +50,8 @@ is loaded. Use an empty location. The example uses `0 80 0`.
    stop the server and [restore B offline](recovery.md#restore-without-endstone)
    by ID into a new directory. Check the files and LevelDB data before opening
    either result in BDS.
-5. Launch each copy on an isolated test server with backups disabled. Check
+5. Launch each copy on an isolated test server with automatic captures and
+   maintenance disabled (`enabled = false`). Check
    the block, score and rule against the corresponding state. Record actual
    results for both IDs. A successful start or matching hashes alone can't
    establish that the expected in-game changes reached the snapshot.
@@ -64,9 +65,6 @@ from recovery failures on the confirmed saved states.
 - Preserve a pending snapshot before maintenance and follow the
   [isolated recovery procedure](recovery.md#pending-snapshots). Check the
   exported world and confirm the source copy stayed intact.
-- On disposable storage, exercise two captures within one second with a
-  completed maintenance run between them. Record both IDs and preserve
-  pending data before restarting. Flag any ID reuse or loss of the second state.
 - Interrupt capture and repository operations at different stages. Check that
   restart recovery preserves committed snapshots. Test delete, rollover and
   cleanup on a copy, then verify the remaining recovery points.
@@ -83,7 +81,7 @@ separately. Record peak memory for the server and its child processes. Compare
 server tick times (MSPT) during capture and maintenance with a comparable
 period under the same load without a backup running.
 
-Report `repo/` and the entire backup folder separately. Include the cache,
+Report the size of `repo/` separately from the total backup folder. Include the cache,
 pending snapshots, temporary peak space and any exports in the breakdown.
 Keep the [historical storage comparison](benchmarks/2026-10-38-snapshots/benchmark.md)
 separate from measurements of the current engine.

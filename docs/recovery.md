@@ -21,7 +21,8 @@ live repository can mix files from different revisions during maintenance.
 
 ## Export from a running server
 
-1. Find the recovery point in `/backup list`. Check the capture time.
+1. Find the recovery point in `/backup list` and check its capture time. Wait
+   until capture and repository work are idle in `/backup status`.
 2. Run `/backup export <id>`, replacing `<id>` with the ID from the list.
 3. Check progress with `/backup status`. Wait for `Repository export complete`
    in the server log before using the folder.
@@ -35,7 +36,8 @@ the same export.
 Download `endkeep-offline-<platform>.zip` for the recovery machine from the
 [release](https://github.com/ReallocAll/endkeep/releases) that created the backups.
 Extract it and open a terminal in the folder containing `endkeep-offline.py`.
-Keep the bundled executable beside the script. You'll need Python 3.12–3.15
+Keep the bundled executable beside the script. The release bundles support
+Windows x86-64 and Linux x86-64 (glibc 2.34 or later). You'll need Python 3.12–3.15
 and the packages in `requirements-offline.txt`. BDS and Endstone aren't required.
 
 Use a working copy of the backups. Point `--repo` at its **`repo/` subfolder**.
@@ -59,10 +61,12 @@ REPO="/srv/backup-copy/repo"
 
 ### Windows (PowerShell)
 
-This example uses Python 3.14. Adjust `-3.14` for your installed Python version.
+Use an installed Python 3.12–3.15 interpreter. Check `python --version` first.
+If you use the Windows Python launcher, you can replace `python` with `py -3.14`
+(or another supported version).
 
 ```powershell
-py -3.14 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-offline.txt
 
 $repo = "D:\backup-copy\repo"
@@ -93,13 +97,9 @@ still be in `raw/<id>/`. The offline tool only reads committed recovery points.
 If the original server is running, run [manual maintenance](using-endkeep.md#reading-backup-status)
 and check `/backup list` again.
 
-**Before restarting or reloading**, copy any pending folder whose ID already
-appears in the list to a safe location. Startup treats matching IDs as already
-processed, even if a [second capture reused an ID](using-endkeep.md#disk-space-and-backup-health).
-
 Look for both `snapshot.json` and the world folder inside `raw/<id>/`.
-Leave `raw/.incoming/` alone. It can contain incomplete captures. To try
-processing a complete snapshot, work on a copy in an isolated Endstone instance.
+Leave `raw/.incoming/` alone; it can contain incomplete captures. To recover a
+complete pending snapshot, work on a copy in an isolated Endstone instance.
 
 1. Install the same EndKeep release on a test server with a disposable world.
    Stop it after it creates its configuration.

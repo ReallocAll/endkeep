@@ -12,8 +12,8 @@ Replace the matching lines in your file. Keep each section heading only once.
 Choose when to capture the world and when to process those snapshots. The
 server must be running at the scheduled times. EndKeep skips missed captures.
 
-This example takes a snapshot every four hours during the day. It processes
-the morning snapshot at 12:30 and runs full maintenance at 23:30.
+This example schedules four captures per day, processes pending snapshots at
+12:30 and runs full maintenance at 23:30.
 
 ```toml
 [capture]
@@ -72,12 +72,14 @@ The [storage benchmark](benchmarks/2026-10-38-snapshots/benchmark.md) measures
 | `scheduler-state.json` | Scheduled jobs already triggered and maintenance still queued. |
 | `repository-health.json` | Details of a repository failure, if one has been recorded. |
 
-By default, EndKeep reserves **5 GiB of free space** in addition to the room
-needed for the next capture. If pending snapshots are piling up, check the
+Before capture, EndKeep checks that the next snapshot will fit while leaving
+**5 GiB free** by default. If the pending count, age or free-space limit is
+reached, it tries to process the oldest pending snapshots first. If processing
+fails, it refuses the new capture rather than deleting pending recovery data.
+If pending snapshots are piling up, check the
 [backup status and logs](using-endkeep.md#disk-space-and-backup-health) and
-consider scheduling maintenance more often. If EndKeep cannot safely process a
-backlog, it may refuse a new capture to preserve pending snapshots. Avoid
-deleting files from `raw/` or `repo/`.
+consider scheduling maintenance more often. Avoid deleting files from `raw/`
+or `repo/`.
 
 If space is tight, set `cache_latest_state = false` under `[logical]`. Processing may
 take longer because EndKeep has to read the backup history again. EndKeep can
@@ -104,8 +106,8 @@ Use positive integers for the free space reserve, thread count and both `raw` li
 | `logical.compression_level` | 6 | Integer from `-7` to `22` inclusive. |
 | `logical.compression_threads` | 4 | Maximum compression threads. EndKeep can reduce this when memory is limited. |
 | `logical.cache_latest_state` | `true` | Cache the latest world state for faster processing. |
-| `raw.max_pending` | 18 | Number of pending snapshots that triggers processing before another capture. |
-| `raw.max_age_days` | 3 | Process pending snapshots older than this many days before another capture. |
+| `raw.max_pending` | 18 | Process pending snapshots before another capture when the queue reaches this size. |
+| `raw.max_age_days` | 3 | Process the oldest pending snapshots before another capture if they exceed this age. |
 | `verify.mode` | `normal` | `normal` checks structure and file sizes. `deep` also reads stored data and checks each world state. |
 
 ## Anonymous statistics (bStats)
