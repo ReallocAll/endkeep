@@ -1,30 +1,26 @@
 # Release checks
 
-Use a disposable BDS world and a copy of the backup repository. Record the
-OS, filesystem, BDS, Endstone, Python and EndKeep versions, the configuration
-and the IDs under test. These checks complement automated tests.
+Use a disposable BDS world and repository. Record OS, filesystem, software
+versions, config and recovery point IDs.
 
 ## Installation and backup
 
-1. Install the release wheel on supported platforms and Python versions.
-   Use pip on Windows and check both installation methods on Linux.
-   Confirm the plugin and its dependencies load on unmodified Endstone.
-2. Follow the [quick start](../README.md#quick-start) on empty storage. Confirm
-   the captured ID is pending before maintenance and listed after it.
-3. Schedule capture and maintenance for the same minute. Check that maintenance
-   waits for capture and processes that snapshot. Put the first maintenance
-   time later in the day and confirm only that entry runs full maintenance.
-4. Check retention, low-space protection and reload. With `enabled = false`,
-   check that new captures and scheduled runs stop and manual maintenance,
-   verification and export still work.
+1. Install release wheels on supported platforms: pip on Windows, both pip
+   and `plugins/` on Linux. Check loading on unmodified Endstone.
+2. Follow [quick start](../README.md#quick-start) on empty storage. Check the
+   pending snapshot before maintenance and committed point afterward.
+3. Schedule capture and maintenance for the same minute. Confirm capture runs
+   first. Check that the first maintenance entry runs full maintenance even
+   when it is not the earliest time.
+4. Check retention, low-space handling and reload. With `enabled = false`,
+   capture and scheduled work must stop; other manual operations must work.
 
 ## Recovery
 
-Test two different saved states of the same world. Enable cheats on the test
-server and keep a player near the chosen Overworld coordinates so the chunk
-is loaded. Use an empty location. The example uses `0 80 0`.
+Enable cheats and keep the test chunk loaded using a nearby player or
+`tickingarea add circle 0 80 0 1 ek true`. Wait for the chunk after each restart.
 
-1. Set up state A in the server console.
+1. Create state A at an empty Overworld location:
 
    ```text
    setblock 0 80 0 gold_block
@@ -33,9 +29,8 @@ is loaded. Use an empty location. The example uses `0 80 0`.
    gamerule dodaylightcycle false
    ```
 
-2. Check the values below. Stop the server normally, restart it and repeat the
-   checks before capture. If the values changed, investigate the source save
-   first. Capture, run maintenance and record the committed ID for A.
+2. Check the state, stop normally, restart and repeat the checks. Capture,
+   run maintenance and record the ID.
 
    ```text
    testforblock 0 80 0 gold_block
@@ -43,45 +38,35 @@ is loaded. Use an empty location. The example uses `0 80 0`.
    gamerule dodaylightcycle
    ```
 
-3. For state B, change the block to `diamond_block`, the score to `22` and the
-   rule to `true`. Reuse the objective. Repeat the save, restart and capture
-   checks with the new expected values. Record a distinct ID for B.
-4. Run `/backup verify deep` and wait for `PASS`. [Export A](recovery.md#export-from-a-running-server),
-   stop the server and [restore B offline](recovery.md#restore-without-endstone)
-   by ID into a new directory. Check the files and LevelDB data before opening
-   either result in BDS.
-5. Launch each copy on an isolated test server with automatic captures and
-   maintenance disabled (`enabled = false`). Check
-   the block, score and rule against the corresponding state. Record actual
-   results for both IDs. A successful start or matching hashes alone can't
-   establish that the expected in-game changes reached the snapshot.
+3. Repeat for state B: `diamond_block`, score `22` and rule `true`.
+   Reuse the objective and record a distinct ID.
+4. Run `/backup verify deep`. [Export A](recovery.md#export-from-a-running-server)
+   online and [restore B](recovery.md#restore-without-endstone) offline.
+5. Start each restored world in isolation with `enabled = false`. Check the
+   block, score and rule. Resume backups on one restored world with the
+   original name and repository; verify the new history.
 
-In a separate run, capture immediately after a change. Compare the result with
-a capture made after a clean save and restart. Record differences separately
-from recovery failures on the confirmed saved states.
+Also compare an immediate capture after a change with one taken after a clean
+save and restart. Distinguish unsaved changes from recovery failures.
 
 ## Failure handling
 
-- Preserve a pending snapshot before maintenance and follow the
-  [isolated recovery procedure](recovery.md#pending-snapshots). Check the
-  exported world and confirm the source copy stayed intact.
-- Interrupt capture and repository operations at different stages. Check that
-  restart recovery preserves committed snapshots. Test delete, rollover and
-  cleanup on a copy, then verify the remaining recovery points.
-- Ensure failed integrity checks block destructive operations. Try restoring
-  to an existing directory and confirm its contents stay unchanged.
-- On Windows, verify file locking, junction handling and interrupted
-  renames. Clean shutdown tests do not establish sudden-power-loss durability.
+- [Recover a pending snapshot](recovery.md#pending-snapshots); check the export
+  and preservation of the source.
+- Interrupt capture and repository operations. Verify committed history after
+  restart; test delete, rollover and cleanup on a copy.
+- Check that failed verification blocks destructive operations and restore
+  refuses to overwrite a directory.
+- On Windows, test file locking, junctions and interrupted renames. Clean
+  shutdown does not establish power-loss durability.
 
 ## Recording performance
 
-When publishing a new benchmark, record the world size, workload, hardware,
-settings and sample window. Measure capture, maintenance and restore times
-separately. Record peak memory for the server and its child processes. Compare
-server tick times (MSPT) during capture and maintenance with a comparable
-period under the same load without a backup running.
+Record world size, workload, hardware, settings and measurement window.
+Measure capture, maintenance and restore separately, including peak memory
+of server and child processes. Compare MSPT against the same load without backup.
 
-Report the size of `repo/` separately from the total backup folder. Include the cache,
-pending snapshots, temporary peak space and any exports in the breakdown.
-Keep the [historical storage comparison](benchmarks/2026-10-38-snapshots/benchmark.md)
-separate from measurements of the current engine.
+Report repository and total storage separately, including cache, pending
+snapshots, exports and peak temporary space. Keep
+[historical results](benchmarks/2026-10-38-snapshots/benchmark.md) distinct
+from current-engine measurements.

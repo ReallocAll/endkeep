@@ -1,50 +1,43 @@
 # Recovery
 
-- **Server running?** [Export a recovery point](#export-from-a-running-server) while players stay online.
-- **Server won't start?** [Restore without Endstone](#restore-without-endstone) using a copy of your backups.
-- **Latest capture missing from the list?** Check for [pending snapshots](#pending-snapshots).
+- [Export online](#export-from-a-running-server) if the server is running.
+- [Restore offline](#restore-without-endstone) if Endstone won't start.
+- [Recover a pending snapshot](#pending-snapshots) if capture finished but maintenance did not.
 
-Both export and restore create a separate world folder. **Stop the server
-before [switching worlds](#resume-backups).** Keep the original world and
-an independent copy of the backups until you've checked the restored world.
+Both restore methods create a separate world. **Stop the server before
+[switching worlds](#resume-backups).** Keep the original until recovery is confirmed.
 
 ## Copy your backups
 
-Wait for active jobs to finish, stop Endstone and any offline tools, then copy
-the whole [backup folder](configuration.md#disk-space) (`backups/` by default)
-to another machine. Include both `repo/` and `raw/`. Save the matching offline
-bundle with the copy.
+Wait for active jobs to finish, stop Endstone and any offline tools, then
+copy the entire backup folder (`backups/` by default) off-server, including
+`repo/` and `raw/`. Keep the matching offline bundle.
 
-If the server must stay online, take a consistent filesystem snapshot covering
-the entire backup folder and copy from that snapshot. A file-by-file copy of a
-live repository can mix files from different revisions during maintenance.
+For an online copy, use a consistent filesystem snapshot of the whole backup
+folder. Copying live files individually can mix repository revisions.
 
 ## Export from a running server
 
-1. Find the recovery point in `/backup list` and check its capture time. Wait
-   until capture and repository work are idle in `/backup status`.
-2. Run `/backup export <id>`, replacing `<id>` with the ID from the list.
-3. Check progress with `/backup status`. Wait for `Repository export complete`
-   in the server log before using the folder.
+1. Choose an ID from `/backup list` and wait for `capture=idle` and `repository=idle` in `/backup status`.
+2. Run `/backup export <id>`.
+3. Wait for `Repository export complete` in the server log.
 
-The log shows the destination, normally `backups/exports/<id>/`. EndKeep won't
-overwrite an existing export. Move a previous export elsewhere before repeating
-the same export.
+The log gives the output path, normally `backups/exports/<id>/`.
+Move any existing export before repeating the command.
 
 ## Restore without Endstone
 
-Download `endkeep-offline-<platform>.zip` for the recovery machine from the
-[release](https://github.com/ReallocAll/endkeep/releases) that created the backups.
-Extract it and open a terminal in the folder containing `endkeep-offline.py`.
-Keep the bundled executable beside the script. The release bundles support
-Windows x86-64 and Linux x86-64 (glibc 2.34 or later). You'll need Python 3.12–3.15
-and the packages in `requirements-offline.txt`. BDS and Endstone aren't required.
+Download `endkeep-offline-<platform>.zip` from the [release](https://github.com/ReallocAll/endkeep/releases)
+that created your backups. Extract it and open a terminal in the folder
+containing `endkeep-offline.py` and the bundled executable.
 
-Use a working copy of the backups. Point `--repo` at its **`repo/` subfolder**.
-Run the commands one at a time. Choose an ID from `list`, wait for `verify` to
-print `PASS`, then replace `SNAPSHOT_ID` with that ID. The restore destination
-**must not already exist**. Omit `--snapshot SNAPSHOT_ID` for the latest
-committed recovery point.
+Requires Python 3.12–3.15 on Windows x86-64 or Linux x86-64 (glibc 2.34+).
+No BDS or Endstone installation is needed.
+
+Use a copy of your backups. Set the repository path to its `repo/` subfolder.
+Run `list`, then `verify` and wait for `PASS`. Replace `SNAPSHOT_ID` with the
+chosen ID. The output directory must not exist. Omit `--snapshot SNAPSHOT_ID`
+to restore the latest recovery point.
 
 ### Linux
 
@@ -61,9 +54,8 @@ REPO="/srv/backup-copy/repo"
 
 ### Windows (PowerShell)
 
-Use an installed Python 3.12–3.15 interpreter. Check `python --version` first.
-If you use the Windows Python launcher, you can replace `python` with `py -3.14`
-(or another supported version).
+Use a supported `python` interpreter, or replace it with `py -3.14` if the
+Python launcher is installed.
 
 ```powershell
 python -m venv .venv
@@ -75,67 +67,56 @@ $repo = "D:\backup-copy\repo"
 .\.venv\Scripts\python.exe endkeep-offline.py --repo $repo restore "D:\restored-world" --snapshot SNAPSHOT_ID
 ```
 
-After `RESTORED`, [check the world](#resume-backups) before opening it to players.
-If verification fails, keep the error output and try another independent copy.
+After `RESTORED`, [test the world](#resume-backups). If verification fails,
+save the error output and try another copy.
 
 ### Restore profiles
 
-Both methods support three compression profiles for the restored world.
-They verify the same world data. For example, use `/backup export <id> compact`
-or add `--profile compact` to the offline restore command.
+Use `/backup export <id> compact` or add `--profile compact` to offline restore.
+All profiles restore and verify the same logical world data.
 
-| Profile | When to use it |
+| Profile | Tradeoff |
 | --- | --- |
-| `fast` (default) | Restore quickly when you have room for a larger world. |
-| `balanced` | Trade some restore speed for a smaller world. |
-| `compact` | Favor a smaller world when restore time matters less. |
+| `fast` (default) | Faster restore, larger world. |
+| `balanced` | Balance speed and size. |
+| `compact` | Smaller world, slower restore. |
 
 ## Pending snapshots
 
-If the server stopped between capture and maintenance, the newest snapshot may
-still be in `raw/<id>/`. The offline tool only reads committed recovery points.
-If the original server is running, run [manual maintenance](using-endkeep.md#reading-backup-status)
-and check `/backup list` again.
+The offline tool reads committed points only. If the server is running,
+try `/backup maintenance` and check `/backup list`.
 
-Look for both `snapshot.json` and the world folder inside `raw/<id>/`.
-Leave `raw/.incoming/` alone; it can contain incomplete captures. To recover a
-complete pending snapshot, work on a copy in an isolated Endstone instance.
+Otherwise, look for a complete `raw/<id>/` directory containing `snapshot.json`
+and the world folder. Do not use `raw/.incoming/`, which may contain incomplete captures.
 
-1. Install the same EndKeep release on a test server with a disposable world.
-   Stop it after it creates its configuration.
-2. In the test server's `plugins/endkeep/config.toml`, set `enabled = false` at
-   the top and `path = "recovery-copy"` under `[storage]`. Use a new, empty folder.
-3. Copy the entire `raw/<id>/` directory to `recovery-copy/raw/<id>/` in the test
-   server's working directory. Keep the ID and all filenames unchanged.
-4. Start the test server. Check `/backup status` for `raw_pending=1` and an idle
-   repository. Run `/backup maintenance` and wait for `failures=0`.
-5. Confirm the ID with `/backup list`. Run `/backup verify deep`, wait for
-   `Repository deep verify PASS`, then [export the world](#export-from-a-running-server).
+1. Install the same EndKeep version on a disposable test server. Start it to
+   create the config, then stop it.
+2. Set `enabled = false` and `[storage] path = "recovery-copy"` in
+   `plugins/endkeep/config.toml`, using a new empty backup folder.
+3. Copy the complete directory to `recovery-copy/raw/<id>/` without renaming files.
+4. Start the test server. Wait for an idle repository and `raw_pending=1`.
+   Run `/backup maintenance`; check `failures=0` and the ID in `/backup list`.
+5. Run `/backup verify deep`, wait for `Repository deep verify PASS` and [export](#export-from-a-running-server).
 
-If processing fails, preserve the original snapshot and logs. Try an earlier
-committed recovery point while you investigate.
+If processing fails, keep the source and logs; try an earlier committed point.
 
 ## Resume backups
 
-Test a copy of the recovered world on a separate server first. Check a familiar
-build, a player's inventory or a scoreboard against what you expect at that
-capture time. Integrity checks alone can't tell you which changes BDS had saved.
+Test a copy on a separate BDS instance before opening it to players. Check
+expected game state (builds, inventory or scores), not just file integrity.
 
-1. Stop the live server. Move the original world folder somewhere safe outside
-   `worlds/`. Never merge old and restored world files.
-2. Copy the restored world into `worlds/`. Match the folder name to `level-name`
-   in `server.properties`, including capitalization.
-   - **Same name** (for example, `worlds/Survival/` and `level-name=Survival`).
-     Keep the existing `storage.path` to continue the same backup history.
-   - **New name**. Set `storage.path` to a **new, empty folder**. EndKeep won't
-     add a differently named world to the old repository.
+1. Stop the live server and move the original world outside `worlds/`.
+   Never merge old and restored files.
+2. Copy the restored world into `worlds/`, matching `level-name` in
+   `server.properties` exactly.
+   - Same world name: keep `storage.path` to continue the history.
+   - New world name: use a new, empty `storage.path`.
 3. Start the server, check the world and [take a new backup](../README.md#quick-start).
-   Confirm that its ID appears in `/backup list`.
+   Confirm it appears in `/backup list`.
 
 ## Offline management
 
 The standalone tool also supports `delete` and `rollover` with confirmation.
-Stop Endstone and other tools using the repository, then make an independent copy.
-Use `--help` for options. Installing the plugin wheel with pip also provides
-the `endkeep` command. Placing the wheel in `plugins/` alone doesn't install
-that command in your shell.
+Stop other repository users and [copy your backups](#copy-your-backups) first.
+See `--help`. Installing the wheel with pip also provides the `endkeep` CLI;
+placing it in `plugins/` alone does not.
