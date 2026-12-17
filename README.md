@@ -38,13 +38,15 @@ allow [extra disk space](docs/configuration.md#disk-space) for other backup file
 Requires **Endstone 0.11**, **Python 3.12–3.15** and internet access for dependencies.
 
 1. Download the `.whl` for your platform from the [latest release](https://github.com/ReallocAll/endkeep/releases/latest):
-   - Windows x86-64: `*win_amd64.whl`
-   - Linux x86-64 (glibc 2.34+): `*manylinux*x86_64.whl`
+   - Windows: `*win_amd64.whl`
+   - Linux: `*manylinux*x86_64.whl`
 2. Place the wheel in your server's `plugins/` directory.
 3. Restart Endstone.
 
 See [updating EndKeep](docs/using-endkeep.md#updating-endkeep) for upgrades.
 The offline ZIP files are for [recovery](docs/recovery.md#restore-without-endstone).
+
+Release packages target x86-64; Linux requires glibc 2.34 or newer.
 
 ## Quick start
 

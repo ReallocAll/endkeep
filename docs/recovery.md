@@ -31,8 +31,8 @@ Download `endkeep-offline-<platform>.zip` from the [release](https://github.com/
 that created your backups. Extract it and open a terminal in the folder
 containing `endkeep-offline.py` and the bundled executable.
 
-Requires Python 3.12–3.15 on Windows x86-64 or Linux x86-64 (glibc 2.34+).
-No BDS or Endstone installation is needed.
+Requires Python 3.12–3.15 and the same [platform support](../README.md#installation)
+as the plugin. BDS and Endstone are not needed.
 
 Use a copy of your backups. Set the repository path to its `repo/` subfolder.
 Run `list`, then `verify` and wait for `PASS`. Replace `SNAPSHOT_ID` with the

@@ -26,7 +26,7 @@ Editable installs support the Python reference path. Build the
 [native engine](tools/native_engine/README.md) bundle before native tests
 or wheel packaging. Run commands from the repository root.
 
-### Linux x86-64
+### Linux
 
 Build with the [CI build script](tools/native_engine/build-linux.sh):
 
@@ -39,7 +39,7 @@ export ENDKEEP_NATIVE_REPLAY="$ENDKEEP_NATIVE_BUNDLE/bin/endkeep-replay"
 
 If needed, restore ownership of Docker-generated `build/` files before packaging.
 
-### Windows x86-64
+### Windows
 
 Use MSVC x64 tools, NASM, CMake, Ninja and vcpkg. Set `VCPKG_INSTALLATION_ROOT`
 and follow **Build Windows native bundle** in the
