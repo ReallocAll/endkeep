@@ -1,91 +1,88 @@
+<img align="right" src="docs/images/endkeep.png" width="112" height="112" alt="">
+
 # EndKeep
 
 [![Build](https://github.com/ReallocAll/endkeep/actions/workflows/build.yml/badge.svg)](https://github.com/ReallocAll/endkeep/actions/workflows/build.yml)
 
-EndKeep is an incremental world backup plugin for [Endstone](https://github.com/EndstoneMC/endstone).
-It backs up Minecraft Bedrock worlds while the server is running, keeps recovery points
-without storing a complete world copy each time, and lets you restore an earlier version.
+EndKeep backs up your Minecraft Bedrock world while players stay online.
+It's an incremental backup plugin for [Endstone](https://github.com/EndstoneMC/endstone).
+After the first backup, it stores the changes so you can keep more history
+without saving a full copy every time.
 
-## Installation
-
-Requires **Endstone 0.11** and **Python 3.12–3.15**.
-
-These instructions describe the native-engine version on `main`. For older
-releases, use the documentation at the corresponding release tag.
-
-Download the x86-64 plugin `.whl` matching your operating system from [Releases](https://github.com/ReallocAll/endkeep/releases/latest).
-Installation requires internet access.
-
-**Windows:** stop Endstone, activate the Python environment used to run it,
-and install the downloaded wheel (replace `VERSION` with its actual version):
-
-```sh
-python -m pip install --upgrade "./endstone_endkeep-VERSION-py3-none-win_amd64.whl"
-```
-
-Remove any EndKeep wheel from `plugins/`, then restart Endstone.
-Use the same steps for updates.
-
-**Linux (glibc 2.34 or newer):** use the command above with the Linux wheel, or place the wheel in `plugins/` and restart
-Endstone to install dependencies automatically.
-
-Python 3.15 currently requires compiler tools to build Zstandard.
-Before using the Linux `plugins/` method with Python 3.15, install it in the
-server's Python environment: `python -m pip install "zstandard>=0.23,<1"`.
-
-See [Using EndKeep](docs/using-endkeep.md) for commands and configuration.
-
-## Quick start
-
-Run these commands in the server console or as an operator:
-
-```text
-/backup status
-/backup create
-/backup list
-```
-
-`/backup create` takes a snapshot. EndKeep processes pending snapshots during
-maintenance, which can also be started manually with `/backup maintenance`.
-Automatic backups are enabled by default.
-
-## Features
-
-- **Online backups** — capture snapshots without shutting down your server.
-- **Incremental storage** — save changes between recovery points to reduce disk usage.
-- **Scheduled backups** — set backup times, retention and maintenance in a configuration file.
-- **Verification** — check that stored recovery points can be read correctly.
-- **Restore and export** — recover a world even when the server cannot start.
+[Download](https://github.com/ReallocAll/endkeep/releases/latest) · [Installation](#installation) · [Quick start](#quick-start) · [Restore a world](docs/recovery.md)
 
 ## Storage efficiency
 
-In a real-world Bedrock server test spanning **156.2 hours**, **38 recovery points used just 0.721 GiB** with EndKeep, compared with **23.009 GiB** for 38 independently compressed full backups (TAR + Zstd-6).
-
-That's **96.87% less storage** — **31.90× smaller** than independent full backups. This October 2026 benchmark predates the native engine and excludes its optional latest-state cache. Savings depend on world activity and backup history.
+In a [6½-day test on one live server](docs/benchmarks/2026-10-38-snapshots/benchmark.md),
+EndKeep stored **38 recovery points in 0.721 GiB**. Saving each one as a separate
+compressed archive (TAR + Zstd-6) took **23.009 GiB**. The restore tool rebuilt
+and verified each recovery point independently.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/2026-10-38-snapshots/cumulative-storage-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/benchmarks/2026-10-38-snapshots/cumulative-storage.svg">
-  <img src="docs/benchmarks/2026-10-38-snapshots/cumulative-storage.svg" alt="Cumulative storage for 38 EndKeep recovery points compared with independently compressed full backups.">
+  <img src="docs/benchmarks/2026-10-38-snapshots/cumulative-storage.svg" alt="Storage for 38 recovery points. EndKeep used 0.721 GiB compared with 23.009 GiB for separate compressed backups.">
 </picture>
 
-[Benchmark results and methodology](docs/benchmarks/2026-10-38-snapshots/benchmark.md)
+That's **96.87% less space for backup history** on this server. The October 2026
+test predates the native engine and measures the repository alone. Allow
+[extra disk space](docs/configuration.md#disk-space) for the default cache,
+pending snapshots and exports. Savings vary with world activity.
+
+## Features
+
+- Back up automatically four times a day by default, or take a snapshot before a big edit.
+- Schedule maintenance for quieter hours. A separate process handles database compression and recovery.
+- Check backups for damage and restore an earlier world to a separate folder.
+- Choose how long to keep backups or [delete just one](docs/using-endkeep.md#commands) without losing the others.
+- [Restore without Endstone](docs/recovery.md#restore-without-endstone) if the server won't start.
+
+## Installation
+
+You'll need **Endstone 0.11**, **Python 3.12–3.15**, and internet access to install dependencies.
+Download the `.whl` for your platform from the [latest release](https://github.com/ReallocAll/endkeep/releases/latest).
+The `endkeep-offline-*.zip` files are for recovery. If you're
+[updating EndKeep](docs/using-endkeep.md#updating-endkeep), make a copy of your backups first.
+
+| Server | File to download | Installation |
+| --- | --- | --- |
+| Windows x86-64 | `*win_amd64.whl` | Use pip as shown below. Remove any EndKeep wheel from `plugins/`. |
+| Linux x86-64 with glibc 2.34+ | `*manylinux*x86_64.whl` | Place the wheel in `plugins/` and restart Endstone, or use pip. |
+
+**Installing with pip** works on both platforms. Stop the server and activate the
+Python environment that runs Endstone. In the download directory, replace
+`FILE.whl` with the name of your downloaded file and run this command.
+
+```sh
+python -m pip install --upgrade "./FILE.whl"
+```
+
+Restart Endstone after installation.
+
+## Quick start
+
+Automatic backups are enabled by default. To try one now, use the server
+console or an operator account. Wait for each step to finish. Use
+`/backup status` to check progress.
+
+1. Check `/backup status` for `enabled=True`, `capture=idle`, `repository=idle` and `health=HEALTHY`.
+2. Run `/backup create`. Wait for `Snapshot <id> captured` in the server log.
+3. Once the repository is idle, run `/backup maintenance`. Wait for `maintenance complete` with `failures=0`.
+4. Run `/backup list` and check that the new ID appears. You can now [export that world](docs/recovery.md#export-from-a-running-server).
+
+Normally, [scheduled maintenance](docs/using-endkeep.md#automatic-backups) handles
+step 3. If the list is empty, check [`raw_pending`](docs/using-endkeep.md#reading-backup-status)
+to see how many snapshots are waiting for maintenance.
 
 ## Documentation
 
-For server owners:
+- [Using EndKeep](docs/using-endkeep.md) covers commands, schedules and backup health.
+- [Configuration](docs/configuration.md) explains timing, disk space and retention with examples.
+- [Recovery](docs/recovery.md) covers online exports, offline restores and resuming backups.
 
-- [Using EndKeep](docs/using-endkeep.md) — commands and everyday backup management
-- [Configuration](docs/configuration.md) — schedules, storage and retention
-- [Recovery](docs/recovery.md) — export and offline restore
-
-For contributors:
-
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/ReallocAll/endkeep/issues)
 
 ## License
 
-EndKeep's source code is [MIT licensed](LICENSE). The native engine is distributed
-with separate dependency license notices. Amulet's Python bindings are used only
-by development reference tests, not by the installed plugin or offline bundle.
+EndKeep's source code is [MIT licensed](LICENSE). The native engine ships with
+separate license notices for its dependencies.
