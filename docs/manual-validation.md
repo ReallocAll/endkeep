@@ -40,8 +40,9 @@ Enable cheats and keep the test chunk loaded using a nearby player or
 
 3. Repeat for state B: `diamond_block`, score `22` and rule `true`.
    Reuse the objective and record a distinct ID.
-4. Run `/backup verify deep`. [Export A](recovery.md#export-from-a-running-server)
-   online and [restore B](recovery.md#restore-without-endstone) offline.
+4. Run `/backup verify deep` and check `PASS`. [Export A](recovery.md#export-from-a-running-server)
+   online, stop the server and [restore B](recovery.md#restore-without-endstone)
+   offline. Verify the restored files and LevelDB before opening either world.
 5. Start each restored world in isolation with `enabled = false`. Check the
    block, score and rule. Resume backups on one restored world with the
    original name and repository; verify the new history.

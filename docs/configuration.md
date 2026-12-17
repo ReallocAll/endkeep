@@ -2,8 +2,8 @@
 
 Edit `plugins/endkeep/config.toml`, created on first startup.
 Run `/backup reload` when EndKeep is idle and check the log for errors.
-Replace the relevant entries in the [default file](../src/endstone_endkeep/config.toml)
-rather than adding duplicate sections.
+Use the [default configuration](../src/endstone_endkeep/config.toml) as a reference.
+Edit existing keys rather than adding duplicate sections.
 
 ## Schedules
 
@@ -24,7 +24,8 @@ Order matters, not the earliest time.
 
 Use unique, server-local 24-hour `HH:MM` strings with leading zeros and at
 least one entry per list. Missed scheduled times are skipped. When both
-jobs are due together, capture runs first and maintenance waits.
+jobs are due together, EndKeep requests capture first and queues maintenance
+until capture finishes.
 
 `enabled = false` disables scheduled work and manual capture. Other manual
 commands remain available.
@@ -82,7 +83,7 @@ Dotted names indicate TOML section and key, e.g. `capture.times`.
 | `storage.min_free_space_gib` | 5 | Free-space reserve (GiB, positive integer). |
 | `worker.priority` | `background` | `conservative`, `background`, `balanced`, `throughput`. |
 | `logical.compression_level` | 6 | Integer from -7 to 22. |
-| `logical.compression_threads` | 4 | Positive integer; maximum compression threads. |
+| `logical.compression_threads` | 4 | Positive integer; maximum compression threads (reduced under memory pressure). |
 | `logical.cache_latest_state` | `true` | Cache latest world state. |
 | `raw.max_pending` | 18 | Pending-count limit (positive integer). |
 | `raw.max_age_days` | 3 | Pending-age limit in days (positive integer). |

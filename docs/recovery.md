@@ -91,8 +91,8 @@ and the world folder. Do not use `raw/.incoming/`, which may contain incomplete 
 
 1. Install the same EndKeep version on a disposable test server. Start it to
    create the config, then stop it.
-2. Set `enabled = false` and `[storage] path = "recovery-copy"` in
-   `plugins/endkeep/config.toml`, using a new empty backup folder.
+2. In `plugins/endkeep/config.toml`, set `enabled = false` at the top and
+   `path = "recovery-copy"` under `[storage]`. Use a new, empty backup folder.
 3. Copy the complete directory to `recovery-copy/raw/<id>/` without renaming files.
 4. Start the test server. Wait for an idle repository and `raw_pending=1`.
    Run `/backup maintenance`; check `failures=0` and the ID in `/backup list`.
