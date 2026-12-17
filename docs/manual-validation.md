@@ -5,8 +5,8 @@ versions, config and recovery point IDs.
 
 ## Installation and backup
 
-1. Install release wheels on supported platforms: pip on Windows, both pip
-   and `plugins/` on Linux. Check loading on unmodified Endstone.
+1. Place the release wheel in `plugins/` on Windows and Linux. Check that
+   unmodified Endstone installs dependencies and loads the plugin.
 2. Follow [quick start](../README.md#quick-start) on empty storage. Check the
    pending snapshot before maintenance and committed point afterward.
 3. Schedule capture and maintenance for the same minute. Confirm capture runs

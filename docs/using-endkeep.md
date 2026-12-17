@@ -86,9 +86,10 @@ pending snapshots.
 
 ## Updating EndKeep
 
-Stop Endstone, [copy your backups](recovery.md#copy-your-backups) and install
-the [new wheel](../README.md#installation). Existing repositories need no
-format conversion. After startup, check `/backup status` and `/backup list`.
+Stop Endstone, [copy your backups](recovery.md#copy-your-backups) and replace
+the old wheel in `plugins/` with the [new one](../README.md#installation).
+Existing repositories need no format conversion. Restart and check
+`/backup status` and `/backup list`.
 
 ## Server shutdown and plugin reload
 

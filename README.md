@@ -36,23 +36,15 @@ allow [extra disk space](docs/configuration.md#disk-space) for other backup file
 ## Installation
 
 Requires **Endstone 0.11**, **Python 3.12–3.15** and internet access for dependencies.
-Download the wheel for your platform from the [latest release](https://github.com/ReallocAll/endkeep/releases/latest).
-The offline ZIP files are for recovery.
 
-| Platform | Wheel | Install |
-| --- | --- | --- |
-| Windows x86-64 | `*win_amd64.whl` | pip; remove any EndKeep wheel from `plugins/`. |
-| Linux x86-64 (glibc 2.34+) | `*manylinux*x86_64.whl` | `plugins/` or pip. |
+1. Download the `.whl` for your platform from the [latest release](https://github.com/ReallocAll/endkeep/releases/latest):
+   - Windows x86-64: `*win_amd64.whl`
+   - Linux x86-64 (glibc 2.34+): `*manylinux*x86_64.whl`
+2. Place the wheel in your server's `plugins/` directory.
+3. Restart Endstone.
 
-For pip installation, stop the server and use its Python environment.
-Replace `FILE.whl` with the downloaded filename:
-
-```sh
-python -m pip install --upgrade "./FILE.whl"
-```
-
-Start Endstone. See [updating EndKeep](docs/using-endkeep.md#updating-endkeep)
-if you already have backups.
+See [updating EndKeep](docs/using-endkeep.md#updating-endkeep) for upgrades.
+The offline ZIP files are for [recovery](docs/recovery.md#restore-without-endstone).
 
 ## Quick start
 
