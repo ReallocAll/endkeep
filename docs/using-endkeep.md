@@ -1,83 +1,99 @@
 # Using EndKeep
 
-EndKeep takes scheduled snapshots of your Bedrock world while the server is online.
-It stores snapshots in the directory configured by `storage.path` (default: `backups/`).
-
-## Getting started
-
-Follow the [installation and quick-start instructions](../README.md#installation).
-Existing repositories can be used without a format conversion. Stop the
-server before upgrading and keep an independent copy of the repository.
-
-## Commands
-
-Commands are available to the console and operators by default (`endkeep.admin`).
-
-| Command | Description |
-| --- | --- |
-| `/backup status` | Show backup status and current work |
-| `/backup create` | Take a snapshot now |
-| `/backup list` | List available recovery points |
-| `/backup maintenance` | Process snapshots waiting for maintenance |
-| `/backup maintenance full` | Also apply retention and run configured verification |
-| `/backup verify` | Check repository structure |
-| `/backup verify deep` | Check stored data and restore history more thoroughly |
-| `/backup export <id> [fast\|balanced\|compact]` | Export a recovery point to a separate world directory |
-| `/backup delete <id>` | Preview deleting a recovery point |
-| `/backup rollover <id>` | Preview discarding recovery points older than the selected one |
-| `/backup confirm` | Confirm the most recent delete or rollover preview |
-| `/backup cancel` | Request cancellation of supported background work |
-| `/backup reload` | Reload EndKeep configuration |
-
-Deleting or rolling over a snapshot is a two-step operation: run the command
-to view what will change, then run `/backup confirm`. Preview information is
-cleared on reload or restart. Delete and rollover jobs can be cancelled before the atomic commit; exports
-can also be cancelled. Make an independent copy before changing recovery history.
+EndKeep backs up the active Bedrock world, not your server configuration,
+plugins or data stored outside the world.
 
 ## Automatic backups
 
-Default backup times are **12:00, 16:30, 20:30 and 23:45** in the server's
-local timezone. Maintenance runs at **06:00 and 18:30**.
-The first maintenance run also handles retention and verification.
+Backups have two stages:
 
-Snapshots are kept for **7 days or at least the latest 28 recovery points**,
-whichever retains more. Missed backup times are not replayed.
+- **Capture:** copy the world files BDS makes available into `raw/`. Recent
+  changes may still be in memory.
+- **Maintenance:** process pending snapshots into `repo/` and remove their
+  raw copies. Committed snapshots appear in `/backup list` as recovery points.
 
-Edit `plugins/endkeep/config.toml` and run `/backup reload` to change these
-settings. See [Configuration](configuration.md).
+By default, EndKeep captures at 12:00, 16:30, 20:30 and 23:45, with maintenance
+at 06:00 (full) and 18:30. Times are server-local. For example, the 20:30
+capture normally becomes a recovery point the following morning.
+
+See [schedules](configuration.md#schedules) and [retention](configuration.md#retention)
+to change these defaults.
+
+## Reading backup status
+
+After `/backup create`, wait for `Snapshot <id> captured` in the log.
+An example `/backup status` before the first maintenance:
+
+```text
+EndKeep: enabled=True capture=idle held=False repository=idle health=HEALTHY
+raw_pending=1 generation=None snapshots=0
+```
+
+| Field | Meaning |
+| --- | --- |
+| `capture` / `held` | Capture state and whether BDS is holding saves. |
+| `repository` | Current repository task or `idle`. |
+| `health` | `HEALTHY` means no known repository failure. |
+| `raw_pending` | Pending snapshots on disk. |
+| `snapshots` | Committed recovery points. |
+| `generation` | Repository revision; `None` before the first commit. |
+
+To commit a pending snapshot immediately, wait until idle and run
+`/backup maintenance`. Check `failures=0` in the completion log and confirm
+the ID with `/backup list`.
+
+## Commands
+
+Run from the console or an account with `endkeep.admin` (operators by default).
+
+| Command | Description |
+| --- | --- |
+| `/backup status` | Show backup status and progress. |
+| `/backup create` | Request a capture. |
+| `/backup list` | List recovery points. |
+| `/backup maintenance` | Process pending snapshots. |
+| `/backup maintenance full` | Also apply retention, reclaim space and verify. |
+| `/backup verify` | Check repository structure and file sizes. |
+| `/backup verify deep` | Verify stored data and logical world states. |
+| `/backup export <id> [fast\|balanced\|compact]` | Export a world to a separate folder. |
+| `/backup delete <id>` | Preview deleting one point, except the last remaining point. |
+| `/backup rollover <id>` | Preview deleting all points older than the selected one. |
+| `/backup confirm` | Confirm a delete or rollover. |
+| `/backup cancel` | Cancel a supported running repository task. |
+| `/backup reload` | Reload configuration while idle. |
+
+Before removing history, [copy your backups](recovery.md#copy-your-backups).
+Review the preview (up to four IDs plus a count of the rest), then confirm
+from the same account or console. A preview has no timeout but is replaced
+by a new preview or invalidated by a generation change, reload or restart.
+Cancellation does not clear a preview or undo a commit.
 
 ## Disk space and backup health
 
-EndKeep normally reserves at least **5 GiB of free disk space**, plus enough
-room for a new snapshot. On smaller disks, adjust `storage.min_free_space_gib`
-carefully. If storage is full or backup processing fails, new captures may be
-paused to preserve earlier recovery points. Check `/backup status` and the
-server log before retrying.
+- **Low disk space:** check the [storage requirements](configuration.md#disk-space).
+- **Pending count keeps growing:** check the first failed snapshot in the log.
+  Processing stops at that snapshot. For a renamed world, see [resume backups](recovery.md#resume-backups).
+- **`health=FAILED`:** preserve the backup folder and investigate the error.
+  Maintenance and history changes are blocked until `/backup verify deep` passes.
+  Do not remove the health marker.
 
-If `/backup status` shows `health=FAILED`, maintenance and backup deletion are
-blocked until a successful `/backup verify deep`. Preserve the repository and
-investigate the error rather than deleting the health marker manually.
-
-**Keep a separate off-server copy of your backups.** Backups stored on the same
-disk cannot protect against disk or host failure.
+Keep an [off-server copy](recovery.md#copy-your-backups) in case the disk fails.
 
 ## Restoring a world
 
-Use `/backup export <id> [fast|balanced|compact]` to create a separate restored world while Endstone
-is running. To recover when the server cannot start, use the standalone restore
-tool. Neither method overwrites your active world.
+See [Recovery](recovery.md) for online exports, offline restores and missing
+pending snapshots.
 
-Follow the [Recovery guide](recovery.md) before replacing a live world.
+## Updating EndKeep
+
+Stop Endstone, [copy your backups](recovery.md#copy-your-backups) and replace
+the old wheel in `plugins/` with the [new one](../README.md#installation).
+Existing repositories need no format conversion. Restart and check
+`/backup status` and `/backup list`.
 
 ## Server shutdown and plugin reload
 
-EndKeep cancels background repository work at a safe checkpoint when disabled.
-An atomic commit already in progress finishes first; uncommitted RAW snapshots
-remain available for the next startup. Reload does not wait for background
-repository work to finish on the server thread. The new instance waits for
-exclusive repository ownership before accepting repository operations.
-
-If the server exits unexpectedly, its native child stops and startup recovery
-checks the last committed generation. No separate Python service is required.
-If a previous version's worker still owns the repository, stop the old instance
-before retrying; never delete its lock file or backup data.
+Background tasks stop at safe points; an active commit finishes first.
+Startup discards incomplete captures and processed raw copies, retaining
+uncommitted snapshots. If another instance owns the repository, stop it
+before retrying. Do not remove lock files to force startup.

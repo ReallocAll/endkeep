@@ -1,9 +1,7 @@
 # Contributing
 
-Bug reports, fixes and documentation improvements are welcome.
-
-EndKeep requires Endstone 0.11 and Python 3.12–3.15.
-To work on the project:
+Install Git and [uv](https://docs.astral.sh/uv/). EndKeep supports Endstone 0.11
+and Python 3.12–3.15.
 
 ```sh
 git clone https://github.com/ReallocAll/endkeep.git
@@ -15,21 +13,51 @@ uv run --no-sync ruff format --check src tests tools
 uv run --no-sync pytest
 ```
 
-Open a pull request with a short explanation of the change and tests for
-new behavior. Changes affecting backups or recovery should also be exercised
-on a disposable repository; see [Release checks](docs/manual-validation.md).
+Amulet is a development reference dependency only. Use `uv pip install`:
+`uv lock` may reject its version metadata.
 
-For bugs, use [GitHub Issues](https://github.com/ReallocAll/endkeep/issues).
-For security reports, see [SECURITY.md](SECURITY.md).
+Include tests for behavior changes and follow the [release checks](docs/manual-validation.md)
+for backup and recovery changes. Report bugs through [GitHub Issues](https://github.com/ReallocAll/endkeep/issues);
+see [SECURITY.md](SECURITY.md) for security reports.
 
-The dev-only Amulet reference package contains version metadata rejected by
-some `uv lock` versions. Use `uv pip install` as above for development.
+## Native engine
 
+Editable installs support the Python reference path. Build the
+[native engine](tools/native_engine/README.md) bundle before native tests
+or wheel packaging. Run commands from the repository root.
 
-Build the native engine with `tools/native_engine/CMakeLists.txt` and the pinned
-dependencies in `.github/actions/native-engine/action.yml`. Set
-`ENDKEEP_NATIVE_REPLAY` to the resulting executable when running tests.
-The regular wheel build requires `ENDKEEP_NATIVE_BUNDLE` to point at the
-installed engine bundle (including its dependency notices). Use
-`python -m build --wheel`; the wheel is platform-specific, but not tied to a
-Python minor version. Editable development installs retain the reference path.
+### Linux
+
+Build with the [CI build script](tools/native_engine/build-linux.sh):
+
+```sh
+docker run --rm -v "$PWD:/io" -w /io quay.io/pypa/manylinux_2_28_x86_64 \
+  bash tools/native_engine/build-linux.sh
+export ENDKEEP_NATIVE_BUNDLE="$PWD/build/native-bundle"
+export ENDKEEP_NATIVE_REPLAY="$ENDKEEP_NATIVE_BUNDLE/bin/endkeep-replay"
+```
+
+If needed, restore ownership of Docker-generated `build/` files before packaging.
+
+### Windows
+
+Use MSVC x64 tools, NASM, CMake, Ninja and vcpkg. Set `VCPKG_INSTALLATION_ROOT`
+and follow **Build Windows native bundle** in the
+[native build action](.github/actions/native-engine/action.yml).
+Then set:
+
+```powershell
+$env:ENDKEEP_NATIVE_BUNDLE = "$PWD\build\native-bundle"
+$env:ENDKEEP_NATIVE_REPLAY = "$env:ENDKEEP_NATIVE_BUNDLE\bin\endkeep-replay.exe"
+```
+
+### Test and package
+
+```sh
+uv run --no-sync pytest
+uv run --no-sync python -m build --wheel
+uv run --no-sync python tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
+```
+
+Test the wheel and offline archive without Amulet. See the
+[release workflow](.github/workflows/release.yml) for platform checks and Linux wheel repair.

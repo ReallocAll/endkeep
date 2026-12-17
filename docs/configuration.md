@@ -1,53 +1,97 @@
 # Configuration
 
-EndKeep creates `plugins/endkeep/config.toml` when the plugin starts for the
-first time. Edit the file to change schedules and storage options, then run
-`/backup reload` to apply the changes.
+Edit `plugins/endkeep/config.toml`, created on first startup.
+Run `/backup reload` when EndKeep is idle and check the log for errors.
+Use the [default configuration](../src/endstone_endkeep/config.toml) as a reference.
+Edit existing keys rather than adding duplicate sections.
+
+## Schedules
+
+Example: four captures, one afternoon maintenance run and full maintenance
+at 23:30.
+
+```toml
+[capture]
+times = ["10:00", "14:00", "18:00", "22:00"]
+
+[maintenance]
+times = ["23:30", "12:30"]
+```
+
+The first entry in `maintenance.times` runs full maintenance (processing,
+retention, cleanup and verification); the others only process snapshots.
+Order matters, not the earliest time.
+
+Use unique, server-local 24-hour `HH:MM` strings with leading zeros and at
+least one entry per list. Missed scheduled times are skipped. When both
+jobs are due together, EndKeep requests capture first and queues maintenance
+until capture finishes.
+
+`enabled = false` disables scheduled work and manual capture. Other manual
+commands remain available.
+
+## Retention
+
+Keep points protected by **either** rule. Defaults: seven days or the latest
+28 points, whichever retains more history. To keep only the latest 14:
+
+```toml
+[retention]
+keep_days = 0
+keep_last = 14
+```
+
+Use non-negative integers, with at least one positive value. Zero disables
+that rule; the newest point is always retained. Shorter retention can
+delete history at the next full maintenance. [Copy your backups](recovery.md#copy-your-backups) first.
+
+## Disk space
+
+Allow space for more than the compressed repository:
+
+| Under `storage.path` | Contents |
+| --- | --- |
+| `repo/` | Committed recovery points. |
+| `raw/` | Pending snapshots, each roughly world-sized. |
+| `latest-state/` | Rebuildable cache, roughly world-sized; enabled by default. |
+| `work/` | Temporary processing files. |
+| `exports/` | Full exported worlds; remove finished exports when no longer needed. |
+
+EndKeep reserves 5 GiB by default in addition to the next capture's size.
+When pending count, age or free-space limits are reached, it tries to process
+the oldest pending snapshots. If that fails, it refuses the new capture
+rather than deleting pending data. Do not delete files from `raw/` or `repo/`.
+
+Schedule maintenance more often if pending snapshots accumulate. To reduce
+disk usage, disable `logical.cache_latest_state` at the cost of slower processing.
+
+Changing `storage.path` does not move existing backups. Use a new folder
+for a [renamed world](recovery.md#resume-backups).
 
 ## Options
 
-| Setting | Default | Description |
+Dotted names indicate TOML section and key, e.g. `capture.times`.
+
+| Setting | Default | Allowed values / meaning |
 | --- | --- | --- |
-| `enabled` | `true` | Enable automatic backups |
-| `capture.times` | 12:00, 16:30, 20:30, 23:45 | Daily snapshot times (server local time) |
-| `maintenance.times` | 06:00, 18:30 | Daily maintenance times; first runs full maintenance |
-| `retention.keep_days` | 7 | Keep backups this many days old or newer |
-| `retention.keep_last` | 28 | Also keep at least this many recent recovery points |
-| `storage.path` | `backups` | Backup directory, relative to the server unless absolute |
-| `storage.min_free_space_gib` | 5 | Minimum free disk space to keep available |
-| `worker.priority` | `background` | Background repository thread and native child priority |
-| `logical.compression_level` | 6 | Compression level for stored backups |
-| `logical.compression_threads` | 4 | Maximum compression threads; reduced automatically according to available memory |
-| `logical.cache_latest_state` | `true` | Retain a disposable latest-state database to avoid replaying history during backup |
-| `raw.max_pending` | 18 | Maximum pending snapshots |
-| `raw.max_age_days` | 3 | Pending-snapshot age limit used when handling backlog pressure |
-| `verify.mode` | `normal` | Verification level during full maintenance (`normal` or `deep`) |
-
-Retention uses **either** limit: a recovery point is kept if it is recent
-enough **or** among the newest `keep_last` snapshots.
-
-When the pending snapshot queue or disk limit is reached, EndKeep may refuse
-new backups rather than remove unprocessed recovery points. Monitor `/backup status`
-and ensure maintenance completes successfully.
-
-The latest-state cache can use roughly one additional world's worth of disk
-space. It is not a recovery point and can be rebuilt from the repository.
-Disable it with `logical.cache_latest_state = false` if disk space is limited.
-
-For the complete default file, see
-[config.toml](../src/endstone_endkeep/config.toml).
+| `enabled` | `true` | Enable scheduling and manual capture. |
+| `capture.times` | 12:00, 16:30, 20:30, 23:45 | Daily capture times. |
+| `maintenance.times` | 06:00, 18:30 | Maintenance times; first is full. |
+| `retention.keep_days` | 7 | Days of history to protect. |
+| `retention.keep_last` | 28 | Recent recovery points to protect. |
+| `storage.path` | `backups` | Non-empty path, absolute or relative to the server directory. |
+| `storage.min_free_space_gib` | 5 | Free-space reserve (GiB, positive integer). |
+| `worker.priority` | `background` | `conservative`, `background`, `balanced`, `throughput`. |
+| `logical.compression_level` | 6 | Integer from -7 to 22. |
+| `logical.compression_threads` | 4 | Positive integer; maximum compression threads (reduced under memory pressure). |
+| `logical.cache_latest_state` | `true` | Cache latest world state. |
+| `raw.max_pending` | 18 | Pending-count limit (positive integer). |
+| `raw.max_age_days` | 3 | Pending-age limit in days (positive integer). |
+| `verify.mode` | `normal` | `normal`: structure and file sizes; `deep`: stored data and world states. |
 
 ## Anonymous statistics (bStats)
 
-EndKeep uses Endstone's built-in [bStats reporting](https://bstats.org/plugin/bukkit/endkeep/34593)
-to help track plugin usage. It does not send world contents, backup files,
-filesystem paths or snapshot names.
-
-To disable reporting, edit Endstone's shared `plugins/bstats/config.toml`:
-
-```toml
-enabled = false
-```
-
-Restart the server after changing this setting. It applies to Endstone's
-bStats integration, not just EndKeep.
+EndKeep uses Endstone's [bStats integration](https://bstats.org/plugin/bukkit/endkeep/34593)
+for usage statistics, not world data, backup files, paths or snapshot names.
+To opt out, set `enabled = false` in `plugins/bstats/config.toml` and restart.
+This disables reporting for all plugins using that integration.
