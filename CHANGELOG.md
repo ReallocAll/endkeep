@@ -6,11 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
 ### Added
 - Optional pagination for `/backup list`, showing 10 recovery points per page, newest first.
 
 ### Fixed
 - Allocate distinct, ordered snapshot IDs when multiple captures and maintenance runs occur within the same second.
+- Fix Windows package smoke tests by using Python's ZIP extraction instead of requiring `unzip`.
+
+### Documentation
+- Simplify plugin installation, configuration, backup, recovery and contributor guides.
 
 ## [0.4.0] - 2026-12-09
 
