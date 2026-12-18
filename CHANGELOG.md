@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Optional pagination for `/backup list`, showing 10 recovery points per page, newest first.
+
 ### Fixed
 - Allocate distinct, ordered snapshot IDs when multiple captures and maintenance runs occur within the same second.
 

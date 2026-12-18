@@ -50,7 +50,7 @@ Run from the console or an account with `endkeep.admin` (operators by default).
 | --- | --- |
 | `/backup status` | Show backup status and progress. |
 | `/backup create` | Request a capture. |
-| `/backup list` | List recovery points. |
+| `/backup list [page]` | List all recovery points, or 10 per page (newest first). |
 | `/backup maintenance` | Process pending snapshots. |
 | `/backup maintenance full` | Also apply retention, reclaim space and verify. |
 | `/backup verify` | Check repository structure and file sizes. |

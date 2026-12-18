@@ -34,7 +34,8 @@ class EndKeepPlugin(Plugin):
         "backup": {
             "description": "Manage EndKeep backups",
             "usages": [
-                "/backup (status|create|list|cancel|reload|confirm)<action: EndKeepBackupAction>",
+                "/backup (status|create|cancel|reload|confirm)<action: EndKeepBackupAction>",
+                "/backup (list)<action: EndKeepListAction> [page: int]",
                 "/backup (verify)<action: EndKeepVerifyAction> (deep)[mode: EndKeepVerifyMode]",
                 "/backup (maintenance)<action: EndKeepMaintenanceAction> (full)[mode: EndKeepMaintenanceMode]",
                 "/backup (delete|rollover)<action: EndKeepMutationAction> <snapshot: str>",
@@ -122,7 +123,19 @@ class EndKeepPlugin(Plugin):
                 sender.send_error_message("EndKeep is busy or disabled.")
             return True
         if action == "list":
-            self._command_list(sender)
+            if len(args) > 2:
+                return False
+            page = None
+            if len(args) == 2:
+                try:
+                    page = int(args[1])
+                except ValueError:
+                    sender.send_error_message("Page must be a positive integer.")
+                    return True
+                if page < 1:
+                    sender.send_error_message("Page must be a positive integer.")
+                    return True
+            self._command_list(sender, page=page)
             return True
         if action == "maintenance":
             full = len(args) == 2 and args[1] == "full"
@@ -590,7 +603,7 @@ class EndKeepPlugin(Plugin):
             return f"{hours:02d}:{minutes:02d}:{secs:02d}"
         return f"{minutes:02d}:{secs:02d}"
 
-    def _command_list(self, sender: CommandSender) -> None:
+    def _command_list(self, sender: CommandSender, *, page: int | None = None) -> None:
         repository = self._repository
         if repository is None:
             sender.send_error_message("EndKeep repository service is unavailable.")
@@ -605,7 +618,17 @@ class EndKeepPlugin(Plugin):
         if not snapshots:
             sender.send_message("EndKeep repository is empty.")
             return
-        sender.send_message(f"EndKeep repository generation {info.get('generation')}: {len(snapshots)} snapshot(s)")
+        header = f"EndKeep repository generation {info.get('generation')}: {len(snapshots)} snapshot(s)"
+        if page is not None:
+            page_size = 10
+            total_pages = (len(snapshots) + page_size - 1) // page_size
+            if page > total_pages:
+                sender.send_error_message(f"Page {page} is out of range (1-{total_pages}).")
+                return
+            start = (page - 1) * page_size
+            snapshots = list(reversed(snapshots))[start : start + page_size]
+            header += f" (page {page}/{total_pages})"
+        sender.send_message(header)
         for node in snapshots:
             sender.send_message(
                 f"{node['snapshot']} {str(node['type']).upper()} {node['captured_at']} "
