@@ -9,30 +9,33 @@ export CXXFLAGS="$CFLAGS"
 dnf install -y nasm perl-core ninja-build
 gcc --version
 g++ --version
-mkdir -p build/isa-l-prefix/{include,lib}
-git clone https://github.com/intel/isa-l.git build/isa-l
-git -C build/isa-l checkout c387163fcbca62701d646149564c550c78a4f985
-make -C build/isa-l -f Makefile.unx -j2 lib
-cp build/isa-l/include/igzip_lib.h build/isa-l-prefix/include/
-cp build/isa-l/bin/isa-l.a build/isa-l-prefix/lib/libisal.a
-cp build/isa-l/LICENSE build/isa-l-prefix/
+if [[ "${ENDKEEP_DEPS_CACHED:-false}" != true ]]; then
+  mkdir -p build/isa-l-prefix/{include,lib}
+  git clone https://github.com/intel/isa-l.git build/isa-l
+  git -C build/isa-l checkout c387163fcbca62701d646149564c550c78a4f985
+  make -C build/isa-l -f Makefile.unx -j2 lib
+  cp build/isa-l/include/igzip_lib.h build/isa-l-prefix/include/
+  cp build/isa-l/bin/isa-l.a build/isa-l-prefix/lib/libisal.a
+  cp build/isa-l/LICENSE build/isa-l-prefix/
 
-# A pinned upstream static crypto library avoids depending on the runner's
-# OpenSSL, optional distro-specific providers or libz.
-curl --fail --location --retry 3 -o build/openssl.tar.gz \
-  https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz
-echo '603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  build/openssl.tar.gz' | sha256sum -c -
-tar -xzf build/openssl.tar.gz -C build
-(
-  cd build/openssl-3.5.9
-  ./Configure linux-x86_64 --prefix="$PWD/../openssl-prefix" --libdir=lib no-shared no-module no-tests no-zlib
-  make -j2 build_libs
-  make install_dev
-)
+  # A pinned upstream static crypto library avoids depending on the runner's
+  # OpenSSL, optional distro-specific providers or libz.
+  curl --fail --location --retry 3 -o build/openssl.tar.gz \
+    https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz
+  echo '603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  build/openssl.tar.gz' | sha256sum -c -
+  tar -xzf build/openssl.tar.gz -C build
+  (
+    cd build/openssl-3.5.9
+    ./Configure linux-x86_64 --prefix="$PWD/../openssl-prefix" --libdir=lib no-shared no-module no-tests no-zlib
+    make -j2 build_libs
+    make install_dev
+  )
+  cp build/openssl-3.5.9/LICENSE.txt build/openssl-prefix/LICENSE.txt
+fi
 cmake -S tools/native_engine -B build/native-ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DENDKEEP_ISAL_PREFIX="$PWD/build/isa-l-prefix" \
   -DOPENSSL_ROOT_DIR="$PWD/build/openssl-prefix" \
-  -DENDKEEP_OPENSSL_LICENSE="$PWD/build/openssl-3.5.9/LICENSE.txt"
+  -DENDKEEP_OPENSSL_LICENSE="$PWD/build/openssl-prefix/LICENSE.txt"
 cmake --build build/native-ci --parallel 2
 ctest --test-dir build/native-ci --output-on-failure
 cmake --install build/native-ci --component endkeep-native --prefix "$PWD/build/native-bundle"

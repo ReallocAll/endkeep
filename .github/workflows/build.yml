@@ -49,7 +49,7 @@ jobs:
 
       - name: Test
         env:
-          ENDKEEP_NATIVE_REPLAY: ${{ github.workspace }}/build/native-ci/endkeep-replay
+          ENDKEEP_NATIVE_REPLAY: ${{ github.workspace }}/build/native-bundle/bin/endkeep-replay
         run: .venv/bin/python -m pytest
 
       - name: Build release-shaped artifacts
