@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from endstone_endkeep.bds.model import SnapshotManifest
+from endstone_endkeep.repository.manifest import ManifestStore
 
 from .exact import StageResult, stage_manifest
 
@@ -44,11 +45,19 @@ class RawSnapshotStore:
     def allocate_snapshot_id(self, now: datetime | None = None) -> str:
         current = now or datetime.now()
         base = current.strftime("%Y%m%d-%H%M%S")
-        for suffix in range(0, 100):
-            snapshot_id = base if suffix == 0 else f"{base}-{suffix:02d}"
-            if not (self.raw_root / snapshot_id).exists() and not (self.incoming_root / snapshot_id).exists():
-                return snapshot_id
-        raise RuntimeError(f"too many snapshot-id collisions for {base}")
+        # Capture and repository jobs are serialized. Committing a snapshot
+        # removes its RAW directory, but its ID is still reserved by HEAD.
+        manifest = ManifestStore(self.storage_root / "repo").load_current()
+        used = {node.snapshot for node in manifest.chain} if manifest is not None else set()
+        for root in (self.raw_root, self.incoming_root):
+            used.update(path.name for path in root.glob(f"{base}*"))
+
+        candidates = [base, *(f"{base}-{suffix:02d}" for suffix in range(1, 100))]
+        # Do not fill holes: equal capture timestamps are ordered by ID.
+        suffix = max((i for i, snapshot_id in enumerate(candidates) if snapshot_id in used), default=-1) + 1
+        if suffix == len(candidates):
+            raise RuntimeError(f"too many snapshot-id collisions for {base}")
+        return candidates[suffix]
 
     def stage(
         self,

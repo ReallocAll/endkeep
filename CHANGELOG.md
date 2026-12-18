@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Allocate distinct, ordered snapshot IDs when multiple captures and maintenance runs occur within the same second.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
