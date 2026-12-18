@@ -255,7 +255,11 @@ jobs:
           "$SMOKE" tests/packaged_controller_smoke.py build/controller-smoke
           "$SMOKE" -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
           "$SMOKE" -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored
-          unzip -q dist/endkeep-offline-*.zip -d build/offline-smoke
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            "$SMOKE" -m zipfile -e dist/endkeep-offline-*.zip build/offline-smoke
+          else
+            unzip -q dist/endkeep-offline-*.zip -d build/offline-smoke
+          fi
           "$SMOKE" build/offline-smoke/endkeep-offline.py --repo build/fixture/repo restore build/offline-restored --profile compact
       - uses: actions/upload-artifact@v7
         with:

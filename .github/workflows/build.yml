@@ -165,7 +165,7 @@ jobs:
           .venv/Scripts/python.exe tests/standalone_fixture.py build/controller-smoke --raw-only
           build/wheel-smoke/Scripts/python.exe tests/packaged_controller_smoke.py build/controller-smoke
           build/wheel-smoke/Scripts/python.exe -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored --profile fast
-          unzip -q dist/endkeep-offline-win_amd64.zip -d build/offline-smoke
+          build/wheel-smoke/Scripts/python.exe -m zipfile -e dist/endkeep-offline-win_amd64.zip build/offline-smoke
           build/wheel-smoke/Scripts/python.exe build/offline-smoke/endkeep-offline.py --repo build/fixture/repo restore build/offline-restored --profile compact
           (cd dist; sha256sum *.whl *.zip > SHA256SUMS)
       - uses: actions/upload-artifact@v7
