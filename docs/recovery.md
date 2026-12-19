@@ -7,6 +7,12 @@
 Both restore methods create a separate world. **Stop the server before
 [switching worlds](#resume-backups).** Keep the original until recovery is confirmed.
 
+Online backups capture the files Bedrock makes available. A command can
+succeed before its effects reach those files. For example, a restored
+scoreboard may show an earlier score. If a specific change must be present,
+check an exported copy on a separate server before replacing the original.
+Compression and deep verification cannot add changes that were still in memory.
+
 ## Copy your backups
 
 Wait for active jobs to finish, stop Endstone and any offline tools, then

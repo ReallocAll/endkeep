@@ -60,6 +60,11 @@ Enable cheats and keep the test chunk loaded using a nearby player or
 Also compare an immediate capture after a change with one taken after a clean
 save and restart. Distinguish unsaved changes from recovery failures.
 
+For a controlled persistence check, set a known score and block, stop normally,
+restart and verify both on the source server before capture. Export the same
+backup before and after maintenance and boot each in isolation. Compare against
+the persisted values. Record immediate captures separately.
+
 ## Failure handling
 
 - [Recover an uncompressed backup](recovery.md#uncompressed-backups); check the export

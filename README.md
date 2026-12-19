@@ -34,7 +34,6 @@ for pending captures, the cache and temporary files.
 
 - Browse, name, pin and export backups from the [in-game menu](docs/using-endkeep.md#in-game-menu).
 - Use English, Simplified Chinese or a [custom translation](docs/configuration.md#languages).
-
 - Automatic backups four times a day by default, plus manual snapshots.
 - Scheduled maintenance and configurable retention.
 - Backup verification and individual recovery point deletion.
