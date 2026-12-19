@@ -5,7 +5,7 @@ from endstone_endkeep.plugin import EndKeepPlugin
 from endstone_endkeep.repository.logicalize import delta_progress_counts
 
 
-def test_base_progress_formats_millions_and_k_per_second() -> None:
+def test_unknown_total_shows_elapsed_without_fake_percentage() -> None:
     rendered = EndKeepPlugin._format_progress(
         {
             "current": 1_482_913,
@@ -19,10 +19,10 @@ def test_base_progress_formats_millions_and_k_per_second() -> None:
         }
     )
 
-    assert rendered == ("Progress: 1.48M records · 47.8k/s · snapshot=20261007-203006 · elapsed=00:31")
+    assert rendered == "Updating backups · 00:31"
 
 
-def test_delta_progress_formats_estimated_percent_millions_and_rate() -> None:
+def test_delta_progress_marks_estimates() -> None:
     rendered = EndKeepPlugin._format_progress(
         {
             "current": 1_310_720,
@@ -36,7 +36,7 @@ def test_delta_progress_formats_estimated_percent_millions_and_rate() -> None:
         }
     )
 
-    assert rendered == ("Progress: ~59.5% · 1.31M keys · 54.6k/s · snapshot=20261007-234502 · elapsed=00:24")
+    assert rendered == "Updating backups · ~59.5% · 00:55"
 
 
 def test_delta_progress_estimate_converges_without_exceeding_total() -> None:
@@ -62,7 +62,7 @@ def test_delta_progress_estimate_converges_without_exceeding_total() -> None:
     assert processed == estimated_total == 2_050_000
 
 
-def test_generic_progress_still_formats_explicit_total() -> None:
+def test_generic_progress_formats_percentage() -> None:
     rendered = EndKeepPlugin._format_progress(
         {
             "current": 1_284_391,
@@ -75,4 +75,4 @@ def test_generic_progress_still_formats_explicit_total() -> None:
             "approximate": False,
         }
     )
-    assert rendered.startswith("Progress: 1.28M / 2.16M records (59.4%)")
+    assert rendered == "Updating backups · 59.4% · 00:12"

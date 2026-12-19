@@ -12,6 +12,20 @@ its number. The first scheduled maintenance also cleans up and verifies backups.
 
 See [schedules](configuration.md#schedules) and [retention](configuration.md#retention).
 
+## In-game menu
+
+Run `/backup` as an operator. Choose **Create backup**, enter an optional
+name and check **Keep permanently** to protect it from automatic cleanup.
+Open **Browse backups** or filter by date (`YYYY-MM-DD`, server time),
+manual creation or pinned status. Select a backup to rename, pin, unpin,
+export or delete it. Deleting a pinned backup does not require unpinning it.
+
+**Export world** offers Fast, Balanced and Compact for compressed backups.
+Uncompressed backups copy directly. Use **Backup status** to refresh progress
+or cancel a running task when available. **Maintenance and verification**
+includes compression, full maintenance and both verification modes.
+Full maintenance applies your retention policy and can delete expired backups.
+
 ## Reading backup status
 
 Run `/backup` for the operator menu or a console summary. Use `/backup status`
@@ -51,9 +65,9 @@ backup list changes. Cancellation cannot undo committed changes.
 ## Disk space and backup health
 
 - **Low disk space:** check the [storage requirements](configuration.md#disk-space).
-- **Pending count keeps growing:** check the first failed snapshot in the log.
+- **Uncompressed backups keep accumulating:** check the first failed snapshot in the log.
   Processing stops at that snapshot. For a renamed world, see [resume backups](recovery.md#resume-backups).
-- **`health=FAILED`:** preserve the backup folder and investigate the error.
+- **Verification failed:** preserve the backup folder and investigate the error.
   Maintenance and history changes are blocked until `/backup verify deep` passes.
   Do not remove the health marker.
 
@@ -61,14 +75,21 @@ Keep an [off-server copy](recovery.md#copy-your-backups) in case the disk fails.
 
 ## Restoring a world
 
-See [Recovery](recovery.md) for online exports, offline restores and missing
-pending snapshots.
+See [Recovery](recovery.md) for online exports, offline restores and uncompressed
+backups.
 
 ## Updating EndKeep
 
 Stop Endstone, [copy your backups](recovery.md#copy-your-backups) and replace
 the old wheel in `plugins/` with the [new one](../README.md#installation).
-Existing repositories need no format conversion. Restart and check
+On upgrade from 0.5, keep the complete backup folder. EndKeep assigns numbers
+to existing backups in chronological order. Old backups are unpinned because
+their origin was not recorded. Pin important ones before the next full maintenance.
+New manual backups are pinned by default. Check disk space regularly.
+Exports now go to `worlds/`. Previous exports remain in `backups/exports/`.
+Keep `repo/catalog.json` with the repository to preserve names, numbers and pins.
+Older versions ignore pins and cannot read mixed-world history. Before downgrading,
+restore the matching pre-upgrade copy in a separate location. Restart and check
 `/backup status` and `/backup list`.
 
 ## Server shutdown and plugin reload

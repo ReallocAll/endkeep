@@ -33,7 +33,7 @@ def details(plugin, sender, row):
     )
 
 
-def menu(plugin, player, screen="main", page=0, selected=None, pinned=False):
+def menu(plugin, player, screen="main", page=0, selected=None, selector=None):
     repo = plugin._repository
 
     def t(key, **v):
@@ -47,7 +47,7 @@ def menu(plugin, player, screen="main", page=0, selected=None, pinned=False):
     def valid(p):
         return plugin._repository is repo and p.has_permission("endkeep.admin")
 
-    def go(p, view="main", index=0, key=None, fixed=False):
+    def go(p, view="main", index=0, key=None, fixed=None):
         if valid(p):
             menu(plugin, p, view, index, key, fixed)
 
@@ -55,6 +55,21 @@ def menu(plugin, player, screen="main", page=0, selected=None, pinned=False):
         if valid(p):
             plugin.dispatch_backup(p, args)
 
+    if screen == "date":
+
+        def search(p, data):
+            if not valid(p):
+                return
+            value = json.loads(data)[0].strip()
+            try:
+                day = datetime.strptime(value, "%Y-%m-%d").date()
+            except ValueError:
+                p.send_error_message(t("date"))
+                return
+            go(p, "browse", fixed=day)
+
+        player.send_form(ModalForm(t("byDate"), [TextInput(t("byDate"), "YYYY-MM-DD")], on_submit=search))
+        return
     if screen in ("create", "rename"):
         controls = [TextInput(t("name"), "", selected["name"] if selected else "")]
         if screen == "create":
@@ -78,19 +93,53 @@ def menu(plugin, player, screen="main", page=0, selected=None, pinned=False):
         choices = [
             (t("create"), lambda p: go(p, "create")),
             (t("browse"), lambda p: go(p, "browse")),
-            (t("pinned"), lambda p: go(p, "browse", fixed=True)),
+            (t("pinned"), lambda p: go(p, "browse", fixed="pinned")),
             (t("stats"), lambda p: send(p, ["stats"])),
-            (t("status"), lambda p: send(p, ["status"])),
+            (t("status"), lambda p: go(p, "status")),
+            (t("manual"), lambda p: go(p, "browse", fixed="manual")),
+            (t("byDate"), lambda p: go(p, "date")),
+            (t("advanced"), lambda p: go(p, "advanced")),
         ]
+    elif screen == "advanced":
+        choices = [
+            (t("compress"), lambda p: send(p, ["maintenance"])),
+            (t("cleanup"), lambda p: send(p, ["maintenance", "full"])),
+            (t("check"), lambda p: send(p, ["verify"])),
+            (t("deep"), lambda p: send(p, ["verify", "deep"])),
+            (t("back"), go),
+        ]
+    elif screen == "status":
+        content = plugin.status_text(player)
+        job = repo.status["job"]
+        choices = [(t("refresh"), lambda p: go(p, "status"))]
+        if job["cancelable"] and repo.busy:
+            current = repo._future
+
+            def cancel(p):
+                if current is repo._future:
+                    send(p, ["cancel"])
+                else:
+                    go(p, "status")
+
+            choices.append((t("stop"), cancel))
+        choices.append((t("back"), go))
+    elif screen == "profile":
+        content = label(selected)
+        choices = [
+            (t(profile), lambda p, mode=profile: send(p, ["export", selected["snapshot"], mode]))
+            for profile in ("fast", "balanced", "compact")
+        ]
+        choices.append((t("back"), lambda p: go(p, "detail", page, selected, selector)))
     elif screen == "browse":
-        items = [r for r in reversed(rows) if not pinned or r["pinned"]]
+        items = [r for r in reversed(rows) if matches(r, selector)]
+        page = min(page, max(0, (len(items) - 1) // 10))
         content = t("empty") if not items else t("list", count=len(items), page=page + 1, pages=(len(items) + 9) // 10)
         for row in items[page * 10 : page * 10 + 10]:
-            choices.append((line(row), lambda p, r=row: go(p, "detail", page, r, pinned)))
+            choices.append((line(row), lambda p, r=row: go(p, "detail", page, r, selector)))
         if page:
-            choices.append((t("prev"), lambda p: go(p, "browse", page - 1, fixed=pinned)))
+            choices.append((t("prev"), lambda p: go(p, "browse", page - 1, fixed=selector)))
         if len(items) > 10 * (page + 1):
-            choices.append((t("next"), lambda p: go(p, "browse", page + 1, fixed=pinned)))
+            choices.append((t("next"), lambda p: go(p, "browse", page + 1, fixed=selector)))
         choices.append((t("back"), go))
     else:
         key = selected["snapshot"]
@@ -130,11 +179,18 @@ def menu(plugin, player, screen="main", page=0, selected=None, pinned=False):
                 )
 
         choices = [
-            (t("export"), lambda p: send(p, ["export", key])),
+            (
+                t("export"),
+                lambda p: (
+                    send(p, ["export", key])
+                    if selected["type"] == "raw"
+                    else go(p, "profile", page, selected, selector)
+                ),
+            ),
             (t("rename"), lambda p: go(p, "rename", page, selected)),
             (t(action), lambda p: send(p, [action, key])),
             (t("delete"), remove),
-            (t("back"), lambda p: go(p, "browse", page, fixed=pinned)),
+            (t("back"), lambda p: go(p, "browse", page, fixed=selector)),
         ]
 
     def choose(p, i):
@@ -142,6 +198,14 @@ def menu(plugin, player, screen="main", page=0, selected=None, pinned=False):
             choices[i][1](p)
 
     player.send_form(ActionForm("EndKeep", content, [Button(x) for x, _ in choices], on_submit=choose))
+
+
+def matches(row, selector):
+    if selector is None:
+        return True
+    if isinstance(selector, str):
+        return row[selector]
+    return datetime.fromisoformat(row["captured_at"]).astimezone().date() == selector
 
 
 def summary(plugin, sender):

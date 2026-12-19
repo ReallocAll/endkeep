@@ -8,12 +8,22 @@ versions, config and recovery point IDs.
 1. Place the release wheel in `plugins/` on Windows and Linux. Check that
    unmodified Endstone installs dependencies and loads the plugin.
 2. Follow [quick start](../README.md#quick-start) on empty storage. Check the
-   pending snapshot before maintenance and committed point afterward.
+   same number and name before and after maintenance. Export both copies.
 3. Schedule capture and maintenance for the same minute. Confirm capture runs
    first. Check that the first maintenance entry runs full maintenance even
    when it is not the earliest time.
 4. Check retention, low-space handling and reload. With `enabled = false`,
    capture and scheduled work must stop; other manual operations must work.
+
+## Upgrade and operator menu
+
+- Open a copy of a 0.5 repository with both compressed and uncompressed backups.
+  Check schedules, names, numbers and the preservation of custom comments after two reloads.
+- Create a named backup in game. Check manual, date and pinned filters, profile selection,
+  task progress and cancellation. Cancel a deletion and confirm the backup still exists.
+- Pin alternating points, expire the others and restore each survivor. Verify the chain
+  after interruption. Test explicit deletion of a pin and renumbering separately.
+- Check console fallback, client locale and an incomplete custom translation.
 
 ## Recovery
 
@@ -40,7 +50,7 @@ Enable cheats and keep the test chunk loaded using a nearby player or
 
 3. Repeat for state B: `diamond_block`, score `22` and rule `true`.
    Reuse the objective and record a distinct ID.
-4. Run `/backup verify deep` and check `PASS`. [Export A](recovery.md#export-from-a-running-server)
+4. Run `/backup verify deep` and check the verified count. [Export A](recovery.md#export-from-a-running-server)
    online, stop the server and [restore B](recovery.md#restore-without-endstone)
    offline. Verify the restored files and LevelDB before opening either world.
 5. Start each restored world in isolation with `enabled = false`. Check the
@@ -52,7 +62,7 @@ save and restart. Distinguish unsaved changes from recovery failures.
 
 ## Failure handling
 
-- [Recover a pending snapshot](recovery.md#pending-snapshots); check the export
+- [Recover an uncompressed backup](recovery.md#uncompressed-backups); check the export
   and preservation of the source.
 - Interrupt capture and repository operations. Verify committed history after
   restart; test delete, rollover and cleanup on a copy.

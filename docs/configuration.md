@@ -3,10 +3,25 @@
 Edit `plugins/endkeep/config.toml`, created on first startup.
 Run `/backup reload` when EndKeep is idle and check the log for errors.
 Use the [default configuration](../src/endstone_endkeep/config.toml) as a reference.
-Startup and reload add missing settings and comments. To add a language,
+Startup and reload add missing settings and comments.
+
+## Languages
+
+To add a language,
 copy `plugins/endkeep/languages/en_US.toml`, name it after a locale and
 translate the values. Keep placeholders such as `{id}`. Players use their
 client locale when available. Missing strings fall back to English.
+
+For example, save the following as `plugins/endkeep/languages/fr_FR.toml`:
+
+```toml
+create = "Créer une sauvegarde"
+exported = "Monde exporté vers {path}"
+```
+
+Set `language = "fr_FR"` at the top of the config for the console and run
+`/backup reload`. Keep keys unchanged. Invalid placeholders generate a warning.
+EndKeep adds missing built-in translations without overwriting edits.
 
 ## Schedules
 
@@ -55,17 +70,17 @@ Allow space for more than the compressed repository:
 | Under `storage.path` | Contents |
 | --- | --- |
 | `repo/` | Committed recovery points. |
-| `raw/` | Pending snapshots, each roughly world-sized. |
+| `raw/` | Uncompressed backups, each roughly world-sized. |
 | `latest-state/` | Rebuildable cache, roughly world-sized; enabled by default. |
 | `work/` | Temporary processing files. |
 
 
 EndKeep reserves 5 GiB by default in addition to the next capture's size.
 When pending count, age or free-space limits are reached, it tries to process
-the oldest pending snapshots. If that fails, it refuses the new capture
-rather than deleting pending data. Do not delete files from `raw/` or `repo/`.
+the oldest uncompressed backups. If that fails, it refuses the new capture
+rather than deleting uncompressed data. Do not delete files from `raw/` or `repo/`.
 
-Schedule maintenance more often if pending snapshots accumulate. To reduce
+Schedule maintenance more often if uncompressed backups accumulate. To reduce
 disk usage, disable `logical.cache_latest_state` at the cost of slower processing.
 With caching enabled, the next successful maintenance pass adds a range index
 to older caches automatically. Unchanged ranges skip reads from the previous
@@ -83,7 +98,7 @@ Dotted names indicate TOML section and key, e.g. `capture.times`.
 | `language` | `en_US` | Console and fallback locale. Includes `zh_CN`. |
 | `capture.pin_manual` | `true` | Pin manual backups by default. |
 | `capture.skip_if_inactive` | `false` | Skip scheduled capture without player activity. |
-| `commands.confirm_delete` | `true` | Ask before deleting or rolling over backups. |
+| `commands.confirm_delete` | `true` | Confirm delete and rollover. Renumbering always asks. |
 | `storage.export_path` | `worlds` | Parent folder for exported worlds. |
 | `enabled` | `true` | Enable scheduling and manual capture. |
 | `capture.times` | 12:00, 16:30, 20:30, 23:45 | Daily capture times. |
@@ -96,8 +111,8 @@ Dotted names indicate TOML section and key, e.g. `capture.times`.
 | `logical.compression_level` | 6 | Integer from -7 to 22. |
 | `logical.compression_threads` | 4 | Positive integer; maximum compression threads (reduced under memory pressure). |
 | `logical.cache_latest_state` | `true` | Cache latest world state. |
-| `raw.max_pending` | 18 | Pending-count limit (positive integer). |
-| `raw.max_age_days` | 3 | Pending-age limit in days (positive integer). |
+| `raw.max_pending` | 18 | Uncompressed backup limit (positive integer). |
+| `raw.max_age_days` | 3 | Uncompressed backup age limit in days (positive integer). |
 | `verify.mode` | `normal` | `normal`: structure and file sizes; `deep`: stored data and world states. |
 
 ## Anonymous statistics (bStats)

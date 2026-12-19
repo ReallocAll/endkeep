@@ -2,7 +2,7 @@
 
 - [Export online](#export-from-a-running-server) if the server is running.
 - [Restore offline](#restore-without-endstone) if Endstone won't start.
-- [Recover a pending snapshot](#pending-snapshots) if capture finished but maintenance did not.
+- [Restore an uncompressed backup](#uncompressed-backups) if capture finished but maintenance did not.
 
 Both restore methods create a separate world. **Stop the server before
 [switching worlds](#resume-backups).** Keep the original until recovery is confirmed.
@@ -59,7 +59,7 @@ All profiles restore and verify the same logical world data.
 | `balanced` | Balance speed and size. |
 | `compact` | Smaller world, slower restore. |
 
-## Pending snapshots
+## Uncompressed backups
 
 Complete uncompressed backups appear in the same list and can be restored
 directly. Profiles only affect compressed backups. Keep the whole `raw/`

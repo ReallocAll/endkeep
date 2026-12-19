@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import version
@@ -20,6 +21,13 @@ from .repository.native import RESTORE_PROFILES, discover_native_binary
 from .scheduler import EndKeepScheduler, ScheduleEvent, SchedulerState
 from .staging.raw import RawSnapshotStore
 from .ui import details, label, line, menu, summary
+
+
+def format_size(n):
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if n < 1024 or unit == "TiB":
+            return f"{n:.1f} {unit}" if n else "0 B"
+        n /= 1024
 
 
 @dataclass(frozen=True)
@@ -92,7 +100,7 @@ class EndKeepPlugin(Plugin):
 
         self.server.scheduler.run_task(self, self._tick, delay=1, period=1)
         self._start_metrics()
-        self.logger.info("EndKeep enabled.")
+        self.logger.info(tr(self, None, "enabled"))
 
     @override
     def on_disable(self) -> None:
@@ -100,7 +108,7 @@ class EndKeepPlugin(Plugin):
             self._close_runtime()
         finally:
             self._stop_metrics()
-        self.logger.info("EndKeep disabled.")
+        self.logger.info(tr(self, None, "disabled"))
 
     def _start_metrics(self) -> None:
         if self._metrics is not None:
@@ -220,6 +228,9 @@ class EndKeepPlugin(Plugin):
             if action == "info":
                 sender.send_message(details(self, sender, row))
                 return True
+            if action == "rename" and not " ".join(args[2:]).strip():
+                sender.send_error_message(t("missingName"))
+                return True
             if action in ("rename", "pin", "unpin"):
                 if self._capture.busy or self._pending_capture or not repo.edit(action, args[1], " ".join(args[2:])):
                     sender.send_error_message(t("busy"))
@@ -259,7 +270,7 @@ class EndKeepPlugin(Plugin):
         changed = reconcile_config_file(path)
         self.reload_config()
         if changed:
-            self.logger.info("Updated config.toml with missing default settings.")
+            self.logger.info(tr(self, None, "updated"))
 
     def _configure_runtime(self, runtime_config: EndKeepConfig | None = None) -> None:
         config = runtime_config or EndKeepConfig.from_mapping(self.config)
@@ -407,7 +418,7 @@ class EndKeepPlugin(Plugin):
             self.logger.error(f"REPOSITORY FAILURE: cannot start scheduled maintenance: {exc}")
             return False
         if accepted:
-            self.logger.info(f"Scheduled {event.maintenance_mode} maintenance started ({event.configured_time}).")
+            self.logger.info(tr(self, None, "scheduled"))
         return accepted
 
     def _dispatch_pending_maintenance(self) -> None:
@@ -429,9 +440,7 @@ class EndKeepPlugin(Plugin):
             self.logger.error(f"Scheduler failure while dispatching queued maintenance: {exc}")
             return
         if started is not None:
-            self.logger.info(
-                f"Queued {started.maintenance_mode} maintenance started (original window {started.configured_time})."
-            )
+            self.logger.info(tr(self, None, "scheduled"))
 
     def _request_capture(self, *, scheduled_for: str | None) -> bool:
         config, capture, repository = self._runtime_config, self._capture, self._repository
@@ -440,6 +449,7 @@ class EndKeepPlugin(Plugin):
         if capture.busy or self._pending_capture:
             return False
         self._pending_capture = True
+        self._capture_started = time.monotonic()
         self._pending_capture_scheduled_for = scheduled_for
         self._pending_capture_required_bytes = 0
         return True
@@ -473,20 +483,22 @@ class EndKeepPlugin(Plugin):
                 self._capture.published = None
                 self._active = False
                 row = Catalog.resolve(self._repository.rows, snapshot)
-                self._notify(self._capture_sender, "created", id=label(row) + (" *" if row["pinned"] else ""))
+                self._notify(
+                    self._capture_sender,
+                    "captured",
+                    id=label(row) + (" *" if row["pinned"] else ""),
+                    seconds=f"{time.monotonic() - self._capture_started:.1f}",
+                )
+                self._capture_sender = None
+            elif not self._pending_capture:
+                self._notify(self._capture_sender, "captureFailed")
                 self._capture_sender = None
             return
         if kind == "stats":
             data = result["mutation"]
 
-            def size(n):
-                for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
-                    if n < 1024 or unit == "TiB":
-                        return f"{n:.1f} {unit}" if n else "0 B"
-                    n /= 1024
-
-            self._notify(self._recipient, "statsLine", **{k: size(v) for k, v in data.items()})
-            self._notify(self._recipient, "total", total=size(sum(data.values())), path=self._storage_root)
+            self._notify(self._recipient, "statsLine", **{k: format_size(v) for k, v in data.items()})
+            self._notify(self._recipient, "total", total=format_size(sum(data.values())), path=self._storage_root)
             self._recipient = None
             return
         if kind == "error":
@@ -497,8 +509,10 @@ class EndKeepPlugin(Plugin):
 
         if kind == "cancelled":
             cancelled_kind = result.get("cancelled_kind", "repository")
-            self.logger.info(f"{cancelled_kind} job cancelled safely.")
+            self._notify(self._recipient, "cancelled")
+            self._recipient = None
             if cancelled_kind == "pre_capture":
+                self._capture_sender = None
                 self._clear_pending_capture()
             return
 
@@ -520,7 +534,8 @@ class EndKeepPlugin(Plugin):
                     f"CRITICAL RAW LIMIT: dropped oldest pending raw snapshot(s): {', '.join(dropped)}"
                 )
             if limits.get("blocked_for_space"):
-                self.logger.error("CAPTURE FAILURE: free space is below configured reserve after raw-limit enforcement")
+                self._notify(self._capture_sender, "noSpace")
+                self._capture_sender = None
                 self._clear_pending_capture()
                 return
 
@@ -543,7 +558,10 @@ class EndKeepPlugin(Plugin):
             self._notify(self._recipient, key, id=self._mutation_label, count=len(self._repository.rows))
             self._recipient = None
         if kind == "export":
-            self._notify(self._recipient, "exported", path=result["export"]["destination"])
+            destination = Path(result["export"]["destination"])
+            if destination.is_relative_to(Path.cwd()):
+                destination = destination.relative_to(Path.cwd())
+            self._notify(self._recipient, "exported", path=destination.as_posix())
             self._recipient = None
         if kind == "verify":
             self._notify(self._recipient, "verified", count=result["verify"]["snapshots"])
@@ -556,7 +574,22 @@ class EndKeepPlugin(Plugin):
             sender.send_message(tr(self, sender, key, **values))
 
     def _log_maintenance(self, result):
-        self._notify(self._recipient, "organized", count=len(result.get("committed") or ()))
+        counts = [
+            ("compressedCount", len(result.get("committed") or ())),
+            ("removedCount", len((result.get("retention") or {}).get("removed_snapshots", ()))),
+        ]
+        freed = (result.get("gc") or {}).get("removed_bytes", 0)
+
+        def report(sender):
+            parts = [tr(self, sender, key, count=n) for key, n in counts if n]
+            if freed:
+                parts.append(tr(self, sender, "reclaimed", size=format_size(freed)))
+            return " · ".join(parts) or tr(self, sender, "completed")
+
+        if any(n for _, n in counts) or freed or (self._recipient is not None and not result.get("failures")):
+            self.logger.info(report(None))
+            if self._recipient is not None and self._recipient in self.server.online_players:
+                self._recipient.send_message(report(self._recipient))
         for failure in result.get("failures") or ():
             self._notify(self._recipient, "failed", error=failure["error"])
         self._recipient = None
@@ -574,77 +607,36 @@ class EndKeepPlugin(Plugin):
             sender.send_error_message(tr(self, sender, "busy"))
             return
 
-        sender.send_message(summary(self, sender))
+        sender.send_message(self.status_text(sender))
+
+    def status_text(self, sender):
+        repository = self._repository
+        lines = [summary(self, sender)]
         pending = sum(r["type"] == "raw" for r in repository.rows)
         if pending:
-            sender.send_message(tr(self, sender, "pending", count=pending))
-        sender.send_message(
-            tr(self, sender, "free", size=f"{shutil.disk_usage(self._storage_root).free / 1024**3:.2f}")
-        )
+            lines.append(tr(self, sender, "pending", count=pending))
+        lines.append(tr(self, sender, "free", size=f"{shutil.disk_usage(self._storage_root).free / 1024**3:.2f}"))
         if repository.health.failed:
-            sender.send_error_message(tr(self, sender, "failed", error=repository.health.reason))
-        if capture.busy:
-            sender.send_message(tr(self, sender, "start"))
+            lines.append(tr(self, sender, "unhealthy"))
+        if self._capture.busy or self._pending_capture:
+            lines.append(tr(self, sender, "start"))
         if repository.busy:
-            sender.send_message(self._format_progress(repository.status["job"]))
+            lines.append(self._format_progress(repository.status["job"], self, sender))
+        return "\n".join(lines)
 
     @staticmethod
-    def _repository_label(job: dict[str, Any]) -> str:
-        state = job.get("state")
-        if state == "idle":
-            return "idle"
-        kind = str(job.get("kind") or "busy")
-        mode = job.get("mode")
-        if mode:
-            kind = str(mode)
-        if state == "cancel_requested":
-            return f"{kind}(cancel-requested)"
-        return kind
-
-    @staticmethod
-    def _format_progress(job: dict[str, Any]) -> str:
-        current = job.get("current")
-        total = job.get("total")
-        unit = job.get("unit")
-        detail = job.get("detail")
-        snapshot = job.get("snapshot")
-        elapsed = float(job.get("elapsed_seconds") or 0.0)
-        stage_elapsed = float(job.get("stage_elapsed_seconds") or 0.0)
-        approximate = bool(job.get("approximate", False))
-        logicalizing = detail in ("scan+compress", "diff+compress")
-
-        pieces: list[str] = []
-        if logicalizing and current is not None:
-            if total not in (None, 0):
-                percent = min(100.0, float(current) * 100.0 / float(total))
-                prefix = "~" if approximate else ""
-                pieces.append(f"{prefix}{percent:.1f}%")
-            pieces.append(f"{EndKeepPlugin._format_count(int(current))} {unit or ''}".strip())
-            if stage_elapsed > 0.0:
-                rate_k = float(current) / stage_elapsed / 1000.0
-                pieces.append(f"{rate_k:.1f}k/s")
-        elif current is not None and total not in (None, 0):
-            percent = float(current) * 100.0 / float(total)
-            pieces.append(
-                f"{EndKeepPlugin._format_count(int(current))} / "
-                f"{EndKeepPlugin._format_count(int(total))} {unit or ''} ({percent:.1f}%)".strip()
-            )
-        elif current is not None:
-            pieces.append(f"{EndKeepPlugin._format_count(int(current))} {unit or ''}".strip())
-        elif detail:
-            pieces.append(str(detail))
-
-        if snapshot:
-            pieces.append(f"snapshot={snapshot}")
-        display_elapsed = stage_elapsed if logicalizing else elapsed
-        pieces.append(f"elapsed={EndKeepPlugin._format_elapsed(display_elapsed)}")
-        return "Progress: " + " · ".join(pieces)
-
-    @staticmethod
-    def _format_count(value: int) -> str:
-        if abs(value) >= 1_000_000:
-            return f"{value / 1_000_000:.2f}M"
-        return str(value)
+    def _format_progress(job, plugin=None, sender=None):
+        key = {"maintenance": "jobMaintenance", "export": "jobExport", "verify": "jobVerify", "stats": "jobStats"}.get(
+            job.get("kind"), "jobOther"
+        )
+        if job.get("state") == "cancel_requested":
+            key = "jobCancel"
+        parts = [tr(plugin, sender, key)]
+        if job.get("total") and job.get("current") is not None:
+            percent = min(100, job["current"] * 100 / job["total"])
+            parts.append(("~" if job.get("approximate") else "") + f"{percent:.1f}%")
+        parts.append(EndKeepPlugin._format_elapsed(job.get("elapsed_seconds", 0)))
+        return " · ".join(parts)
 
     @staticmethod
     def _format_elapsed(seconds: float) -> str:
@@ -751,7 +743,13 @@ class EndKeepPlugin(Plugin):
                 operation, snapshot, int(plan["generation"]), repository.revision
             )
         except Exception as exc:
-            sender.send_error_message(tr(self, sender, "failed", error=exc))
+            key = {
+                "Cannot delete the only backup.": "onlyBackup",
+                "All older backups are pinned.": "allPinned",
+                "Compress the backup before rollover.": "compressFirst",
+                "repository is busy or unavailable": "busy",
+            }.get(str(exc), "failed")
+            sender.send_error_message(tr(self, sender, key, error=exc))
             return
 
         if operation != "renumber" and not self._runtime_config.confirm_delete:
