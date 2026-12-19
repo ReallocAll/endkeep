@@ -88,7 +88,7 @@ def test_latest_cache_and_corruption_fallback(binary: Path, tmp_path: Path, monk
     assert cache.database.is_dir()
     assert not list(native.work_root.iterdir())
     native.logicalize(_raw_snapshot(tmp_path, "20261006-120100", [(b"a", b"2")]))
-    assert calls[-1] == "--logicalize-cache"
+    assert calls[-1] == "--logicalize-linked-cache"
     # A valid database with wrong content and a still-valid marker must not be trusted.
     import shutil
 
@@ -97,7 +97,7 @@ def test_latest_cache_and_corruption_fallback(binary: Path, tmp_path: Path, monk
     shutil.rmtree(cache.database)
     write_fresh_leveldb(cache.database, [(b"a", b"wrong")])
     native.logicalize(_raw_snapshot(tmp_path, "20261006-120200", [(b"a", b"3"), (b"b", b"4")]))
-    assert calls[-2:] == ["--logicalize-cache", "--logicalize"]
+    assert calls[-2:] == ["--logicalize-linked-cache", "--logicalize-linked"]
     manifest = native.manifests.load_current()
     assert manifest is not None
     assert list(native.reader.iter_state(manifest)) == [(b"a", b"3"), (b"b", b"4")]
@@ -111,6 +111,8 @@ def test_cache_not_promoted_on_commit_failure(binary: Path, tmp_path: Path, monk
     native.logicalize(_raw_snapshot(tmp_path, "20261006-120000", [(b"a", b"1")]))
     assert native.native is not None and native.native.cache is not None
     marker = native.native.cache.marker.read_bytes()
+    index = native.native.cache.root / "ranges.idx"
+    original = index.read_bytes()
 
     def fail(*_args):
         raise OSError("commit failure")
@@ -121,6 +123,7 @@ def test_cache_not_promoted_on_commit_failure(binary: Path, tmp_path: Path, monk
         native.logicalize(raw)
     assert raw.exists()
     assert native.native.cache.marker.read_bytes() == marker
+    assert index.read_bytes() == original
 
 
 def test_budget_uses_frame_windows(tmp_path: Path) -> None:
@@ -421,3 +424,91 @@ def test_windows_fanin_bounds_quoted_command_length() -> None:
     ]
     arguments += list(map(str, paths[: fanin + 1]))
     assert len(subprocess.list2cmdline(arguments).encode("utf-16-le")) // 2 + 1 <= 32767
+
+
+def test_index_upgrade_skip_and_fallback(binary: Path, tmp_path: Path, monkeypatch) -> None:
+    native = Logicalizer(tmp_path, compression_level=6, compression_threads=1, native_binary=binary)
+    assert native.native and native.native.cache
+    index = native.native.cache.root / "ranges.idx"
+    original = native.native.run
+    calls = []
+
+    def track(args, cancel):
+        if args[0].startswith("--logicalize"):
+            calls.append(args[0])
+        result = original(args, cancel)
+        if "skipped_records" in result:
+            calls.append(result["skipped_records"])
+        return result
+
+    monkeypatch.setattr(native.native, "run", track)
+
+    def process(i, state):
+        calls.clear()
+        native.logicalize(_raw_snapshot(tmp_path, f"20261006-12{i:02d}00", state))
+        manifest = native.manifests.load_current()
+        assert manifest and list(native.reader.iter_state(manifest)) == state
+        assert index.is_file()
+
+    records = [(i.to_bytes(2, "big"), b"value") for i in range(800)]
+    process(0, records)
+    index.unlink()  # A pre-index latest-state cache.
+    process(1, records)
+    assert calls == ["--logicalize-linked-cache", 0]
+    old = index.read_bytes()
+    # Delete a whole interval, change the final old key and append a new one.
+    changed = records[:256] + records[512:-1] + [(records[-1][0], b""), (b"\xff", b"tail")]
+    process(2, changed)
+    assert calls == ["--logicalize-linked-cache", 512]
+    index.write_bytes(old)  # Valid index for a different repository tail.
+    process(3, records)
+    assert calls[-2:] == ["--logicalize-linked", 0]
+    index.write_bytes(index.read_bytes()[:-1])
+    process(4, [])
+    assert calls[-2:] == ["--logicalize-linked", 0]
+    process(5, [(b"", b"")])
+    process(6, [(b"", b"")])
+    assert calls == ["--logicalize-linked-cache", 1]
+
+
+def test_recovery_does_not_truncate_linked_raw_tables(binary: Path, tmp_path: Path) -> None:
+    import subprocess
+
+    from endstone_endkeep.staging.clone import clone_world
+
+    raw = _raw_snapshot(tmp_path, "20261006-120000", [(b"a", b"value")])
+    db = raw / "level/db"
+    # Simulate obsolete tables whose numbers are about to be reused by WAL recovery.
+    markers = []
+    for number in range(1, 32):
+        table = db / f"{number:06d}.ldb"
+        if not table.exists():
+            table.write_bytes(b"obsolete")
+            markers.append(table)
+    work = clone_world(raw, "level", tmp_path / "work", "snapshot", link_tables=True) / "db"
+    assert all(table.samefile(work / table.name) for table in markers)
+    assert not (db / "CURRENT").samefile(work / "CURRENT")
+    subprocess.run([binary, "--scan", work], check=True)
+    assert any((work / table.name).is_file() and not table.samefile(work / table.name) for table in markers)
+    assert all(table.read_bytes() == b"obsolete" for table in markers)
+
+
+def test_table_link_falls_back_to_copy(tmp_path: Path, monkeypatch) -> None:
+    from endstone_endkeep.staging.clone import clone_world
+
+    source = tmp_path / "raw/level/db/000123.sst"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"table")
+    attempts = []
+
+    def unavailable(path, target):
+        attempts.append(path)
+        raise OSError("hard links unavailable")
+
+    monkeypatch.setattr(os, "link", unavailable)
+    for snapshot, enabled in [("python", False), ("native", True)]:
+        world = clone_world(tmp_path / "raw", "level", tmp_path / "work", snapshot, link_tables=enabled)
+        copy = world / "db" / source.name
+        assert copy.read_bytes() == source.read_bytes()
+        assert not source.samefile(copy)
+    assert attempts == [source]

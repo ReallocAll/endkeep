@@ -46,6 +46,9 @@ class LatestStateCache:
         try:
             self.root.mkdir(parents=True, exist_ok=False)
             database.rename(self.database)
+            index = database.parent.parent / "ranges.idx"
+            if index.is_file():
+                index.rename(self.root / index.name)
             self.marker.write_text(json.dumps(self.identity(node)), encoding="utf-8")
         except OSError:
             _LOG.warning("could not retain latest-state cache", exc_info=True)

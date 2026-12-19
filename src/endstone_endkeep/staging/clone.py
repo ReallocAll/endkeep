@@ -82,6 +82,7 @@ def clone_world(
     work_root: Path,
     snapshot_id: str,
     *,
+    link_tables: bool = False,
     cancel_check: Callable[[], None] | None = None,
 ) -> Path:
     source = raw_snapshot_root / world_name
@@ -116,7 +117,20 @@ def clone_world(
                 info = source_file.lstat()
                 if not stat.S_ISREG(info.st_mode):
                     raise CloneError(f"raw snapshot contains non-regular file: {source_file}")
-                _copy_reflink_or_bytes(source_file, destination_dir / filename, cancel_check)
+                target = destination_dir / filename
+                if (
+                    link_tables
+                    and current_path == source / "db"
+                    and source_file.suffix in {".ldb", ".sst"}
+                    and source_file.stem.isascii()
+                    and source_file.stem.isdecimal()
+                ):
+                    try:
+                        os.link(source_file, target)
+                        continue
+                    except OSError:
+                        pass
+                _copy_reflink_or_bytes(source_file, target, cancel_check)
         return destination
     except JobCancelled:
         raise

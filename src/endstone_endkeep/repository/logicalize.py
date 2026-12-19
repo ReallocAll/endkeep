@@ -110,7 +110,14 @@ class Logicalizer:
             if shutil.disk_usage(self.storage_root).free < self.cache_min_free_bytes + raw.manifest.total_bytes:
                 self.native.cache.discard()
         self._report(progress, "clone", None, None, None, raw.snapshot_id)
-        clone_world(raw.path, raw.manifest.world_name, self.work_root, raw.snapshot_id, cancel_check=cancel_check)
+        clone_world(
+            raw.path,
+            raw.manifest.world_name,
+            self.work_root,
+            raw.snapshot_id,
+            link_tables=self.native is not None,
+            cancel_check=cancel_check,
+        )
         self._checkpoint(cancel_check)
 
         db_path = self.work_root / raw.snapshot_id / raw.manifest.world_name / "db"

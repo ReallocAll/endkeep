@@ -1,4 +1,6 @@
 #include "canonical.hpp"
+#include "ranges.hpp"
+#include <leveldb/env.h>
 #include "deflate.hpp"
 #include <zstd.h>
 #include <leveldb/db.h>
@@ -375,7 +377,24 @@ public:
     }
 };
 
+// Recovery can reuse the number of an obsolete table still present in RAW.
+// Detach the clone's directory entry before LevelDB truncates the output.
+class CloneEnv final : public leveldb::EnvWrapper {
+public:
+    CloneEnv() : EnvWrapper(leveldb::Env::Default()) {}
+
+    leveldb::Status NewWritableFile(const std::string& name, leveldb::WritableFile** file) override {
+        if (name.ends_with(".ldb") || name.ends_with(".sst")) {
+            std::error_code error;
+            std::filesystem::remove(path_arg(name.c_str()), error);
+            if (error) return leveldb::Status::IOError(name, error.message());
+        }
+        return target()->NewWritableFile(name, file);
+    }
+};
+
 class Database {
+    CloneEnv env_;
     std::unique_ptr<leveldb::Cache> cache_{leveldb::NewLRUCache(40 * 1024 * 1024)};
     std::unique_ptr<const leveldb::FilterPolicy> filter_{leveldb::NewBloomFilterPolicy(10)};
     leveldb::DecompressAllocator allocator_;
@@ -389,6 +408,7 @@ class Database {
 public:
     explicit Database(const std::filesystem::path& path) {
         leveldb::Options options;
+        options.env = &env_;
         options.create_if_missing = false;
         options.paranoid_checks = true;
         options.disable_seek_autocompaction = true;
@@ -412,6 +432,7 @@ public:
         if (!it_->Valid()) check_status(it_->status());
         return it_->Valid();
     }
+    void seek(const std::string& key) { it_->Seek(key); }
     void next() { it_->Next(); }
     std::string_view key() const { auto s = it_->key(); return {s.data(), s.size()}; }
     std::string_view value() const { auto s = it_->value(); return {s.data(), s.size()}; }
@@ -571,7 +592,7 @@ void restore(const std::filesystem::path& destination, std::size_t batch_bytes,
 
 void logicalize(const std::filesystem::path& output, const std::filesystem::path& db_path,
                 int level, int threads, const std::vector<std::filesystem::path>& history,
-                const std::filesystem::path& cached_db = {}) {
+                const std::filesystem::path& cached_db, const std::filesystem::path& index) {
     const bool delta = !history.empty() || !cached_db.empty();
     Database current(db_path);
     std::unique_ptr<StateReader> previous;
@@ -580,31 +601,40 @@ void logicalize(const std::filesystem::path& output, const std::filesystem::path
         previous = std::make_unique<StateReader>(history.front(),
             std::vector<std::filesystem::path>(history.begin()+1, history.end()));
     } else if (!cached_db.empty()) cached = std::make_unique<Database>(cached_db);
-    bool old_valid = previous ? previous->next() : cached && cached->valid();
+    std::optional<endkeep::RangeWriter> ranges;
+    std::optional<endkeep::RangeReader> prior;
+    if (!index.empty()) {
+        ranges.emplace(index);
+        const auto input = cached_db.parent_path() / "ranges.idx";
+        if (cached && std::filesystem::exists(input)) prior.emplace(input);
+    }
+    bool old_valid = previous ? previous->next() : cached && !prior && cached->valid();
     auto old_key = [&]() -> std::string_view { return previous ? std::string_view(previous->record.key) : cached->key(); };
     auto old_value = [&]() -> std::string_view { return previous ? std::string_view(previous->record.value) : cached->value(); };
     Output writer(output, delta ? "ENDKEEP\0DELTA\1"sv : "ENDKEEP\0BASE\1"sv, level, threads);
     StateHash hash, old_hash;
     std::uint64_t count=0, value_bytes=0, old_count=0, old_bytes=0, unchanged=0, changed=0, inserted=0, deleted=0;
+    std::optional<StateHash> range_hash;
     auto advance_old = [&]() {
-        old_hash.record(old_key(), old_value());
+        (range_hash ? *range_hash : old_hash).record(old_key(), old_value());
         ++old_count;
         old_bytes += old_value().size();
         if (previous) old_valid = previous->next();
         else { cached->next(); old_valid = cached->valid(); }
     };
-    while (current.valid() || old_valid) {
-        if (old_valid && (!current.valid() || old_key() < current.key())) {
-            writer.write("\0"sv);
-            writer.field(old_key());
-            ++deleted;
-            advance_old();
-            continue;
-        }
-        const auto key=current.key(), value=current.value();
+    auto erase = [&]() {
+        writer.write("\0"sv);
+        writer.field(old_key());
+        ++deleted;
+        advance_old();
+    };
+    auto account = [&](std::string_view key, std::string_view value) {
         hash.record(key, value);
         ++count;
         value_bytes += value.size();
+    };
+    auto compare = [&](std::string_view key, std::string_view value) {
+        while (old_valid && old_key() < key) erase();
         const bool exists = old_valid && old_key() == key;
         const bool same = exists && old_value() == value;
         if (same) ++unchanged;
@@ -616,13 +646,72 @@ void logicalize(const std::filesystem::path& output, const std::filesystem::path
             else ++inserted;
         }
         if (exists) advance_old();
+    };
+
+    std::uint64_t skipped = 0;
+    if (prior) {
+        std::optional<std::string> last;
+        std::vector<std::pair<std::string, std::string>> buffer;
+        while (prior->next()) {
+            StateHash check;
+            std::size_t size = 0;
+            buffer.clear();
+            while (current.valid() && current.key() <= prior->end) {
+                const auto key = current.key(), value = current.value();
+                size += key.size() + value.size();
+                // Large insertions can swamp an old interval. Retry via history
+                // instead of buffering an unbounded fraction of the world.
+                require(size <= 32 * 1024 * 1024 && buffer.size() < 65536, "range grew too large");
+                account(key, value);
+                check.record(key, value);
+                buffer.emplace_back(key, value);
+                current.next();
+            }
+            const auto digest = check.digest();
+            if (buffer.size() > 2 * ranges->records || size > 2 * ranges->bytes) {
+                for (const auto& [key, value] : buffer) ranges->add(key, value);
+                ranges->flush();
+            } else if (!buffer.empty()) {
+                ranges->emit(buffer.back().first, digest);
+            }
+
+            if (digest == prior->digest) {
+                unchanged += buffer.size();
+                skipped += buffer.size();
+            } else {
+                if (last) {
+                    cached->seek(*last);
+                    if (cached->valid() && cached->key() == *last) cached->next();
+                }
+                old_valid = cached->valid();
+                range_hash.emplace();
+                for (const auto& [key, value] : buffer) compare(key, value);
+                while (old_valid && old_key() <= prior->end) erase();
+                require(range_hash->digest() == prior->digest, "cached range mismatch");
+            }
+            last = prior->end;
+        }
+        // The suffix beyond the final indexed key consists solely of inserts.
+        old_valid = false;
+        old_count = prior->records;
+        old_bytes = prior->bytes;
+    }
+    while (current.valid()) {
+        const auto key = current.key(), value = current.value();
+        account(key, value);
+        if (ranges) ranges->add(key, value);
+        compare(key, value);
         current.next();
     }
+    while (old_valid) erase();
     writer.finish();
+    const auto state = hash.digest();
+    if (ranges) ranges->finish(state, count, value_bytes);
+    const auto previous_state = prior ? prior->state : old_hash.digest();
     std::cout << "{\"records\":" << count << ",\"value_bytes\":" << value_bytes
-              << ",\"sha256\":\"" << hash.digest() << "\",\"previous_sha256\":\"" << old_hash.digest()
+              << ",\"sha256\":\"" << state << "\",\"previous_sha256\":\"" << previous_state
               << "\",\"previous_records\":" << old_count << ",\"previous_value_bytes\":" << old_bytes
-              << ",\"unchanged\":" << unchanged << ",\"changed\":" << changed
+              << ",\"skipped_records\":" << skipped << ",\"unchanged\":" << unchanged << ",\"changed\":" << changed
               << ",\"inserted\":" << inserted << ",\"deleted\":" << deleted;
     writer.print_metadata();
     std::cout << "}\n";
@@ -678,12 +767,18 @@ int run_main(int argc, char** argv) {
             restore(path_arg(argv[2]), std::stoull(argv[3]), history, level);
             return 0;
         }
-        if (argc > 1 && (std::string_view(argv[1]) == "--logicalize" || std::string_view(argv[1]) == "--logicalize-cache")) {
-            const bool cache = std::string_view(argv[1]) == "--logicalize-cache";
-            require(argc >= 6 && (!cache || argc == 7), "usage: --logicalize OUTPUT DB LEVEL THREADS [BASE DELTA ...]");
+        const std::string_view mode = argc > 1 ? argv[1] : "";
+        // Older engines must reject linked clones before opening the database.
+        const bool linked = mode == "--logicalize-linked" || mode == "--logicalize-linked-cache";
+        if (linked || mode == "--logicalize" || mode == "--logicalize-cache") {
+            const bool cache = mode.ends_with("-cache");
+            const int start = linked ? 3 : 2;
+            require(argc >= start + 4 && (!cache || argc == start + 5), "invalid logicalize arguments");
             std::vector<std::filesystem::path> history;
-            if (!cache) for (int i = 6; i < argc; ++i) history.emplace_back(path_arg(argv[i]));
-            logicalize(path_arg(argv[2]), path_arg(argv[3]), std::stoi(argv[4]), std::stoi(argv[5]), history, cache ? path_arg(argv[6]) : std::filesystem::path{});
+            if (!cache) for (int i = start + 4; i < argc; ++i) history.emplace_back(path_arg(argv[i]));
+            logicalize(path_arg(argv[start]), path_arg(argv[start + 1]), std::stoi(argv[start + 2]),
+                       std::stoi(argv[start + 3]), history, cache ? path_arg(argv[start + 4]) : std::filesystem::path{},
+                       linked && std::string_view(argv[2]) != "-" ? path_arg(argv[2]) : std::filesystem::path{});
             return 0;
         }
         const bool summary = argc > 1 && std::string_view(argv[1]) == "--summarize";

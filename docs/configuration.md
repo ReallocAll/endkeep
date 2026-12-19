@@ -64,6 +64,10 @@ rather than deleting pending data. Do not delete files from `raw/` or `repo/`.
 
 Schedule maintenance more often if pending snapshots accumulate. To reduce
 disk usage, disable `logical.cache_latest_state` at the cost of slower processing.
+With caching enabled, the next successful maintenance pass adds a range index
+to older caches automatically. Unchanged ranges skip reads from the previous
+world. EndKeep still scans the current world and can rebuild the cache from
+committed backups.
 
 Changing `storage.path` does not move existing backups. Use a new folder
 for a [renamed world](recovery.md#resume-backups).

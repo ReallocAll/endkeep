@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- Speed up maintenance by linking immutable LevelDB tables where supported and skipping unchanged ranges in the previous cache.
+
 ## [0.4.1] - 2026-12-18
 
 ### Added

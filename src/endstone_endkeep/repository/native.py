@@ -171,7 +171,9 @@ class NativeLogicalizer:
                     cached = self.cache.find(manifest.chain[-1])
                     if cached is not None:
                         try:
-                            result = self._build(path, db, manifest, "--logicalize-cache", [cached], cancel_check)
+                            result = self._build(
+                                path, db, manifest, "--logicalize-linked-cache", [cached], cancel_check
+                            )
                         except JobCancelled:
                             raise
                         except (OSError, RuntimeError, ValueError):
@@ -182,7 +184,7 @@ class NativeLogicalizer:
                             self.cache.discard()
             if result is None:
                 with self.history(manifest, db.parent, cancel_check) as history:
-                    result = self._build(path, db, manifest, "--logicalize", history, cancel_check)
+                    result = self._build(path, db, manifest, "--logicalize-linked", history, cancel_check)
             return (
                 ObjectMetadata(
                     logical_sha256=result["logical_sha256"],
@@ -213,6 +215,7 @@ class NativeLogicalizer:
         result = self.run(
             [
                 mode,
+                str(db.parent.parent / "ranges.idx") if self.cache else "-",
                 str(path),
                 str(db),
                 str(self.objects.compression_level),
