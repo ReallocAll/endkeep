@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="566" viewBox="0 0 1000 566" role="img" aria-labelledby="title desc"><title id="title">Cumulative storage for 49 recovery points</title><desc id="desc">Independent TAR + Zstd-6 archives reached 109.58 GiB and original captures reached 91.81 GiB. Compressed EndKeep objects grew from 1.690 to 1.766 GiB.</desc><rect width="1000" height="566" fill="#ffffff"/><g font-family="system-ui, sans-serif">
+<text x="20" y="35" fill="#152436" text-anchor="start" font-size="24" font-weight="700">Cumulative storage (GiB)</text>
+<text x="975" y="34" fill="#485d71" text-anchor="end" font-size="16" font-weight="500">49 recovery points  ·  Dec 10–18, 2026</text>
+<path d="M86 338 L782 338" stroke="#d9e2eb"/>
+<text x="72" y="343" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">0</text>
+<path d="M86 270 L782 270" stroke="#d9e2eb"/>
+<text x="72" y="275" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">30</text>
+<path d="M86 202 L782 202" stroke="#d9e2eb"/>
+<text x="72" y="207" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">60</text>
+<path d="M86 134 L782 134" stroke="#d9e2eb"/>
+<text x="72" y="139" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">90</text>
+<path d="M86 66 L782 66" stroke="#d9e2eb"/>
+<text x="72" y="71" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">120</text>
+<polyline fill="none" stroke="#155bb5" stroke-width="3.6" stroke-linejoin="round"  points="86.0,333.012 100.5,328.021 115.0,323.019 129.5,318.016 144.0,313.014 158.5,308.011 173.0,303.008 187.5,298.005 202.0,293.002 216.5,287.998 231.0,282.989 245.5,277.979 260.0,272.969 274.5,267.958 289.0,262.911 303.5,257.863 318.0,252.806 332.5,247.750 347.0,242.693 361.5,237.635 376.0,232.577 390.5,227.516 405.0,222.456 419.5,217.395 434.0,212.334 448.5,207.273 463.0,202.213 477.5,197.148 492.0,192.082 506.5,187.003 521.0,181.906 535.5,176.810 550.0,171.714 564.5,166.618 579.0,161.522 593.5,156.424 608.0,151.325 622.5,146.226 637.0,141.128 651.5,136.020 666.0,130.895 680.5,125.747 695.0,120.592 709.5,115.438 724.0,110.283 738.5,105.115 753.0,99.947 767.5,94.780 782.0,89.612"/>
+<circle cx="782" cy="89.61210820786656" r="5" fill="#155bb5"/>
+<text x="804" y="76.61210820786656" fill="#155bb5" text-anchor="start" font-size="16" font-weight="600">TAR + Zstd-6</text>
+<text x="804" y="99.61210820786656" fill="#155bb5" text-anchor="start" font-size="20" font-weight="700">109.58 GiB</text>
+<polyline fill="none" stroke="#a64a07" stroke-width="3.6" stroke-linejoin="round" stroke-dasharray="9 5" points="86.0,333.847 100.5,329.691 115.0,325.519 129.5,321.354 144.0,317.192 158.5,313.025 173.0,308.855 187.5,304.681 202.0,300.501 216.5,296.336 231.0,292.161 245.5,287.984 260.0,283.804 274.5,279.614 289.0,275.401 303.5,271.179 318.0,266.953 332.5,262.724 347.0,258.495 361.5,254.267 376.0,250.037 390.5,245.799 405.0,241.556 419.5,237.306 434.0,233.054 448.5,228.795 463.0,224.535 477.5,220.293 492.0,216.048 506.5,211.769 521.0,207.495 535.5,203.224 550.0,198.951 564.5,194.670 579.0,190.360 593.5,186.076 608.0,181.785 622.5,177.494 637.0,173.193 651.5,168.903 666.0,164.603 680.5,160.282 695.0,155.952 709.5,151.620 724.0,147.288 738.5,142.945 753.0,138.598 767.5,134.250 782.0,129.897"/>
+<circle cx="782" cy="129.8966040119529" r="5" fill="#a64a07"/>
+<text x="804" y="132.8966040119529" fill="#a64a07" text-anchor="start" font-size="16" font-weight="600">Original captures</text>
+<text x="804" y="155.8966040119529" fill="#a64a07" text-anchor="start" font-size="20" font-weight="700">91.81 GiB</text>
+<polyline fill="none" stroke="#00775d" stroke-width="3.6" stroke-linejoin="round"  points="86.0,334.169 100.5,334.166 115.0,334.156 129.5,334.155 144.0,334.154 158.5,334.154 173.0,334.153 187.5,334.153 202.0,334.152 216.5,334.151 231.0,334.146 245.5,334.145 260.0,334.145 274.5,334.143 289.0,334.113 303.5,334.112 318.0,334.104 332.5,334.102 347.0,334.102 361.5,334.101 376.0,334.100 390.5,334.097 405.0,334.097 419.5,334.096 434.0,334.096 448.5,334.096 463.0,334.096 477.5,334.090 492.0,334.089 506.5,334.077 521.0,334.064 535.5,334.064 550.0,334.064 564.5,334.063 579.0,334.062 593.5,334.059 608.0,334.059 622.5,334.058 637.0,334.058 651.5,334.049 666.0,334.035 680.5,334.017 695.0,334.012 709.5,334.011 724.0,334.009 738.5,333.998 753.0,333.998 767.5,333.998 782.0,333.998"/>
+<circle cx="782" cy="333.99783854708073" r="5" fill="#00775d"/>
+<text x="804" y="322.99783854708073" fill="#00775d" text-anchor="start" font-size="16" font-weight="600">EndKeep objects</text>
+<text x="804" y="345.99783854708073" fill="#00775d" text-anchor="start" font-size="20" font-weight="700">1.766 GiB</text>
+<rect x="8" y="368" width="984" height="145" rx="10" fill="#f2f7fa"/>
+<text x="22" y="394" fill="#152436" text-anchor="start" font-size="17" font-weight="650">EndKeep objects in detail (GiB)</text>
+<path d="M86 494 L782 494" stroke="#d9e2eb"/>
+<text x="72" y="499" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">1.68</text>
+<path d="M86 452 L782 452" stroke="#d9e2eb"/>
+<text x="72" y="457" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">1.73</text>
+<path d="M86 410 L782 410" stroke="#d9e2eb"/>
+<text x="72" y="415" fill="#485d71" text-anchor="end" font-size="15" font-weight="450">1.78</text>
+<polyline fill="none" stroke="#00775d" stroke-width="3.6" stroke-linejoin="round"  points="86.0,485.313 100.5,484.254 115.0,480.564 129.5,480.178 144.0,480.027 158.5,479.801 173.0,479.656 187.5,479.483 202.0,479.138 216.5,478.851 231.0,476.788 245.5,476.510 260.0,476.450 274.5,475.857 289.0,464.684 303.5,464.436 318.0,461.376 332.5,460.831 347.0,460.764 361.5,460.382 376.0,459.849 390.5,458.926 405.0,458.699 419.5,458.583 434.0,458.575 448.5,458.529 463.0,458.248 477.5,456.154 492.0,455.906 506.5,451.458 521.0,446.596 535.5,446.503 550.0,446.389 564.5,446.315 579.0,445.934 593.5,444.740 608.0,444.578 622.5,444.450 637.0,444.248 651.5,441.001 666.0,435.749 680.5,429.170 695.0,427.248 709.5,426.906 724.0,426.194 738.5,422.285 753.0,422.151 767.5,422.092 782.0,422.046"/>
+<circle cx="782" cy="422.0460498005152" r="5" fill="#00775d"/>
+<text x="804" y="428.0460498005152" fill="#00775d" text-anchor="start" font-size="16" font-weight="600">EndKeep objects</text>
+<text x="804" y="451.0460498005152" fill="#00775d" text-anchor="start" font-size="20" font-weight="700">1.766 GiB</text>
+<text x="86.0" y="534" fill="#485d71" text-anchor="middle" font-size="15" font-weight="450">1</text>
+<text x="202.0" y="534" fill="#485d71" text-anchor="middle" font-size="15" font-weight="450">9</text>
+<text x="318.0" y="534" fill="#485d71" text-anchor="middle" font-size="15" font-weight="450">17</text>
+<text x="434.0" y="534" fill="#485d71" text-anchor="middle" font-size="15" font-weight="450">25</text>
+<text x="550.0" y="534" fill="#485d71" text-anchor="middle" font-size="15" font-weight="450">33</text>
+<text x="666.0" y="534" fill="#485d71" text-anchor="middle" font-size="15" font-weight="450">41</text>
+<text x="782.0" y="534" fill="#485d71" text-anchor="middle" font-size="15" font-weight="450">49</text>
+<text x="434" y="558" fill="#152436" text-anchor="middle" font-size="16" font-weight="550">Recovery points in capture order</text>
+</g></svg>

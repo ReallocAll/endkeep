@@ -12,19 +12,23 @@ changes instead of a full copy every time.
 
 ## Storage efficiency
 
-In a [6½-day test on one live server](docs/benchmarks/2026-10-38-snapshots/benchmark.md),
-EndKeep stored **38 recovery points in 0.721 GiB**, compared with **23.009 GiB**
-for separate compressed backups (TAR + Zstd-6). All 38 were restored and verified.
+In an [eight-day test on one live server](docs/benchmarks/2026-12-49-snapshots/benchmark.md),
+EndKeep stored **49 recovery points in 1.79 GiB**. All 49 were restored and verified.
+
+The repository used **98.05% less space** than the 91.81 GiB of original captures
+and **98.37% less** than the 109.58 GiB of separate TAR + Zstd-6 archives made
+from restored worlds.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/2026-10-38-snapshots/cumulative-storage-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/benchmarks/2026-10-38-snapshots/cumulative-storage.svg">
-  <img src="docs/benchmarks/2026-10-38-snapshots/cumulative-storage.svg" alt="Storage for 38 recovery points. EndKeep used 0.721 GiB compared with 23.009 GiB for separate compressed backups.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/2026-12-49-snapshots/cumulative-storage-dark.svg">
+  <img src="docs/benchmarks/2026-12-49-snapshots/cumulative-storage.svg" alt="Across 49 recovery points, captures totaled 91.81 GiB and separate TAR + Zstd-6 archives totaled 109.58 GiB. EndKeep compressed objects grew from 1.690 to 1.766 GiB.">
 </picture>
 
-**96.87% less storage** for backup history in this test. The benchmark predates
-the native engine and measures the repository alone. Actual savings vary;
-allow [extra disk space](docs/configuration.md#disk-space) for other backup files.
+The chart tracks compressed objects. The 1.79 GiB total includes repository
+metadata and filesystem allocation. Allow [extra disk space](docs/configuration.md#disk-space)
+for pending captures, the cache and temporary files.
+
+[Cache performance](docs/benchmarks/2026-12-native-cache/benchmark.md) · [October storage results](docs/benchmarks/2026-10-38-snapshots/benchmark.md)
 
 ## Features
 

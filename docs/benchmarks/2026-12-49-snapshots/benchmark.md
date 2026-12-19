@@ -1,6 +1,17 @@
 # Storage benchmark for 49 recovery points
 
-One live Bedrock server retained **49 recovery points in 1.79 GiB** over eight days, from December 10 at 04:20 to December 18 at 04:20, 2026 (UTC+8). Storing the same points as separate TAR + Zstd-6 archives took **109.58 GiB**. The production repository used **98.37% less space** in this test.
+One live Bedrock server retained **49 recovery points in 1.79 GiB** over eight days, from December 10 at 04:20 to December 18 at 04:20, 2026 (UTC+8). All 49 points were restored and verified.
+
+The repository used **98.05% less space** than the 91.81 GiB of original captures
+and **98.37% less** than the 109.58 GiB of separate TAR + Zstd-6 archives made
+from restored worlds.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="cumulative-storage-dark.svg">
+  <img src="cumulative-storage.svg" alt="Across 49 recovery points, captures totaled 91.81 GiB and separate TAR + Zstd-6 archives totaled 109.58 GiB. EndKeep compressed objects grew from 1.690 to 1.766 GiB.">
+</picture>
+
+The [cumulative measurements](cumulative.csv) follow the December production chain in capture order. Each step adds the original capture size, the independent archive size and any new compressed database and sidecar objects. The lower panel magnifies the object series. At 49 points those objects totaled **1.766 GiB** before filesystem allocation and repository metadata.
 
 ## Storage for all 49 points
 
