@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" role="img" aria-labelledby="title"><title id="title">Storage in GiB by number of recovery points retained</title><rect width="880" height="390" fill="#ffffff"/><g font-family="system-ui, sans-serif" font-size="15" fill="#1f2937">
+<text x="24" y="34" font-size="21" text-anchor="start" font-weight="650">Storage by retention count</text>
+<text x="24" y="71" font-size="15" text-anchor="start" font-weight="400">Points</text>
+<text x="108" y="71" font-size="15" text-anchor="start" font-weight="400">Independent TAR + Zstd-6</text>
+<text x="647" y="71" font-size="15" text-anchor="start" font-weight="400">EndKeep replay</text>
+<text x="850" y="71" font-size="15" text-anchor="end" font-weight="500">Saved</text>
+<text x="52" y="107" font-size="15" text-anchor="end" font-weight="600">1</text>
+<rect x="108" y="93" width="9.119" height="18" rx="2" fill="#2463b0"/>
+<text x="125.11926198005676" y="107" font-size="15" text-anchor="start" font-weight="400">2.28 GiB</text>
+<rect x="647" y="93" width="7.009" height="18" rx="1" fill="#008566"/>
+<text x="664" y="107" font-size="15" text-anchor="start" font-weight="400">1.75 GiB</text>
+<text x="850" y="107" font-size="15" text-anchor="end" font-weight="600">23.14%</text>
+<text x="52" y="146" font-size="15" text-anchor="end" font-weight="600">3</text>
+<rect x="108" y="132" width="27.358" height="18" rx="2" fill="#2463b0"/>
+<text x="143.35805165022612" y="146" font-size="15" text-anchor="start" font-weight="400">6.84 GiB</text>
+<rect x="647" y="132" width="7.009" height="18" rx="1" fill="#008566"/>
+<text x="664" y="146" font-size="15" text-anchor="start" font-weight="400">1.75 GiB</text>
+<text x="850" y="146" font-size="15" text-anchor="end" font-weight="600">74.38%</text>
+<text x="52" y="185" font-size="15" text-anchor="end" font-weight="600">7</text>
+<rect x="108" y="171" width="63.767" height="18" rx="2" fill="#2463b0"/>
+<text x="179.76692496985197" y="185" font-size="15" text-anchor="start" font-weight="400">15.94 GiB</text>
+<rect x="647" y="171" width="7.017" height="18" rx="1" fill="#008566"/>
+<text x="664" y="185" font-size="15" text-anchor="start" font-weight="400">1.75 GiB</text>
+<text x="850" y="185" font-size="15" text-anchor="end" font-weight="600">89.00%</text>
+<text x="52" y="224" font-size="15" text-anchor="end" font-weight="600">14</text>
+<rect x="108" y="210" width="126.900" height="18" rx="2" fill="#2463b0"/>
+<text x="242.9001659937203" y="224" font-size="15" text-anchor="start" font-weight="400">31.73 GiB</text>
+<rect x="647" y="210" width="7.027" height="18" rx="1" fill="#008566"/>
+<text x="664" y="224" font-size="15" text-anchor="start" font-weight="400">1.76 GiB</text>
+<text x="850" y="224" font-size="15" text-anchor="end" font-weight="600">94.46%</text>
+<text x="52" y="263" font-size="15" text-anchor="end" font-weight="600">28</text>
+<rect x="108" y="249" width="252.291" height="18" rx="2" fill="#2463b0"/>
+<text x="368.2908948548138" y="263" font-size="15" text-anchor="start" font-weight="400">63.07 GiB</text>
+<rect x="647" y="249" width="7.043" height="18" rx="1" fill="#008566"/>
+<text x="664" y="263" font-size="15" text-anchor="start" font-weight="400">1.76 GiB</text>
+<text x="850" y="263" font-size="15" text-anchor="end" font-weight="600">97.21%</text>
+<text x="52" y="302" font-size="15" text-anchor="end" font-weight="600">38</text>
+<rect x="108" y="288" width="341.253" height="18" rx="2" fill="#2463b0"/>
+<text x="457.25310107320547" y="302" font-size="15" text-anchor="start" font-weight="400">85.31 GiB</text>
+<rect x="647" y="288" width="7.058" height="18" rx="1" fill="#008566"/>
+<text x="664" y="302" font-size="15" text-anchor="start" font-weight="400">1.76 GiB</text>
+<text x="850" y="302" font-size="15" text-anchor="end" font-weight="600">97.93%</text>
+<text x="52" y="341" font-size="15" text-anchor="end" font-weight="600">49</text>
+<rect x="108" y="327" width="438.332" height="18" rx="2" fill="#2463b0"/>
+<text x="554.3315737508237" y="341" font-size="15" text-anchor="start" font-weight="400">109.58 GiB</text>
+<rect x="647" y="327" width="7.070" height="18" rx="1" fill="#008566"/>
+<text x="664" y="341" font-size="15" text-anchor="start" font-weight="400">1.77 GiB</text>
+<text x="850" y="341" font-size="15" text-anchor="end" font-weight="600">98.39%</text>
+<text x="24" y="378" font-size="13" text-anchor="start" font-weight="400">Both bar columns use the same scale. Each row keeps the newest recovery points after maintenance.</text>
+</g></svg>
