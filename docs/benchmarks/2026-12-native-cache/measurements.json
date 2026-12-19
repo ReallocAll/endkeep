@@ -1,0 +1,889 @@
+{
+  "A1": {
+    "total": {
+      "wall_s": 160.88249,
+      "cpu_s": 134.08968,
+      "read_mib": 16522.09766,
+      "write_mib": 5888.40234
+    },
+    "rows": [
+      {
+        "run": "A1",
+        "snapshot": "20261219-042005",
+        "load": 1.56689453125,
+        "index_before": false,
+        "clone_s": 8.039429583121091,
+        "mode": "--logicalize-cache",
+        "engine_s": 45.07533781602979,
+        "skipped": null,
+        "previous": 7353654,
+        "wall_s": 53.29803,
+        "cpu_s": 45.11702,
+        "read_mib": 5851.6875,
+        "write_mib": 1959.74609,
+        "result": {
+          "snapshot_id": "20261219-042005",
+          "node_type": "delta",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "unchanged": 7340490,
+          "changed": 12755,
+          "inserted": 21075,
+          "deleted": 409,
+          "logical_bytes": 45480485,
+          "compressed_bytes": 7009080,
+          "elapsed_seconds": 53.29766390193254,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-042005",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "80cbee89547ed9936416e08c601b85860efd62567fcbb256675e331f253cc764",
+            "compressed_sha256": "a16b43022673ae88c5f1ac7fbc207e5e36afb34e7bb0a7e2267dd689b2049932",
+            "logical_bytes": 45480485,
+            "compressed_bytes": 7009080,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "557623d9952a9b49f08e2fcb6a5ca1be19cd6affcf2a376d04adb9989dcce9f8",
+            "compressed_sha256": "102cbd429eb4111254499d420e56c9ae8c4d42b95d9c7f5be069ac4f7fd5ab5c",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1823,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ed2decdc8c916cdd61501f1a79e3ea9279c94066db56b791f7bb3500b6c98cdf",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "captured_at": "2026-12-19T04:20:05+08:00"
+        },
+        "index_bytes": 0
+      },
+      {
+        "run": "A1",
+        "snapshot": "20261219-092007",
+        "load": 1.46923828125,
+        "index_before": false,
+        "clone_s": 8.320841474924237,
+        "mode": "--logicalize-cache",
+        "engine_s": 44.68258503405377,
+        "skipped": null,
+        "previous": 7374320,
+        "wall_s": 53.15967,
+        "cpu_s": 44.11087,
+        "read_mib": 5235.45312,
+        "write_mib": 1962.88281,
+        "result": {
+          "snapshot_id": "20261219-092007",
+          "node_type": "delta",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "unchanged": 7371591,
+          "changed": 2556,
+          "inserted": 5452,
+          "deleted": 173,
+          "logical_bytes": 13950131,
+          "compressed_bytes": 2056017,
+          "elapsed_seconds": 53.15928908390924,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-092007",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a79275bd9faf146735480b67269ec28354ef3838b225d2de8bec4e70f24a2930",
+            "compressed_sha256": "457e260e6e3d8306de805fc99889925e0c068728151b55f920b13fcc90374fe2",
+            "logical_bytes": 13950131,
+            "compressed_bytes": 2056017,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "50f85bb21f5cdb4365d29ae47a6d7bd56004fc4e7e373be6fe401a4cc7db503e",
+            "compressed_sha256": "2c3e88269176c173eca5d023e5514b3358be0613526a0fec00d76d1fa8c835a0",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1824,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ba188b5c7e03bd4b1c3a8ca25b4b08475e0c2e7e35c3cecb7985050dcf5f0c5d",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "captured_at": "2026-12-19T09:20:07+08:00"
+        },
+        "index_bytes": 0
+      },
+      {
+        "run": "A1",
+        "snapshot": "20261219-141002",
+        "load": 1.6884765625,
+        "index_before": false,
+        "clone_s": 8.600962346885353,
+        "mode": "--logicalize-cache",
+        "engine_s": 45.64021784206852,
+        "skipped": null,
+        "previous": 7379599,
+        "wall_s": 54.39952,
+        "cpu_s": 44.84273,
+        "read_mib": 5434.31641,
+        "write_mib": 1965.76172,
+        "result": {
+          "snapshot_id": "20261219-141002",
+          "node_type": "delta",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "unchanged": 7375580,
+          "changed": 3656,
+          "inserted": 469,
+          "deleted": 363,
+          "logical_bytes": 6341338,
+          "compressed_bytes": 605580,
+          "elapsed_seconds": 54.39908409956843,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-141002",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a45cf1a2fcbe73433c7df14fbddc8cf4e498a7877b66ea848e08e07d6bfc1f50",
+            "compressed_sha256": "8cdb1b61f07af0605b5b2eaf19093cc211c518e494d2a7e70e68ec1a48484c32",
+            "logical_bytes": 6341338,
+            "compressed_bytes": 605580,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "58e3b4f9e15c5500f394b35035c3ac6058f0040e1b240ddc34fe95888c215808",
+            "compressed_sha256": "c95888ca45dfde84889745352a0e6baf9e12bfcdcebe6b7d0c29adc3c1bfdc3a",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1817,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "795eb4cf5c5bf5f92b28957c36f5332b7505ef9825b7964156cd43d646dc0b0d",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "captured_at": "2026-12-19T14:10:02+08:00"
+        },
+        "index_bytes": 0
+      }
+    ]
+  },
+  "B1": {
+    "total": {
+      "wall_s": 104.38332,
+      "cpu_s": 96.02165,
+      "read_mib": 6910.86719,
+      "write_mib": 25.48828
+    },
+    "rows": [
+      {
+        "run": "B1",
+        "snapshot": "20261219-042005",
+        "load": 1.22998046875,
+        "index_before": true,
+        "clone_s": 0.05176291102543473,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 36.3432412869297,
+        "skipped": 6417330,
+        "previous": 7353654,
+        "wall_s": 36.56596,
+        "cpu_s": 33.81562,
+        "read_mib": 2714.69141,
+        "write_mib": 9.11719,
+        "result": {
+          "snapshot_id": "20261219-042005",
+          "node_type": "delta",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "unchanged": 7340490,
+          "changed": 12755,
+          "inserted": 21075,
+          "deleted": 409,
+          "logical_bytes": 45480485,
+          "compressed_bytes": 7009080,
+          "elapsed_seconds": 36.56559588992968,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-042005",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "80cbee89547ed9936416e08c601b85860efd62567fcbb256675e331f253cc764",
+            "compressed_sha256": "a16b43022673ae88c5f1ac7fbc207e5e36afb34e7bb0a7e2267dd689b2049932",
+            "logical_bytes": 45480485,
+            "compressed_bytes": 7009080,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "557623d9952a9b49f08e2fcb6a5ca1be19cd6affcf2a376d04adb9989dcce9f8",
+            "compressed_sha256": "102cbd429eb4111254499d420e56c9ae8c4d42b95d9c7f5be069ac4f7fd5ab5c",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1823,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ed2decdc8c916cdd61501f1a79e3ea9279c94066db56b791f7bb3500b6c98cdf",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "captured_at": "2026-12-19T04:20:05+08:00"
+        },
+        "index_bytes": 2273157
+      },
+      {
+        "run": "B1",
+        "snapshot": "20261219-092007",
+        "load": 1.265625,
+        "index_before": true,
+        "clone_s": 0.07293044775724411,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 33.25513202184811,
+        "skipped": 7212573,
+        "previous": 7374320,
+        "wall_s": 33.4594,
+        "cpu_s": 30.85816,
+        "read_mib": 2034.91016,
+        "write_mib": 7.75,
+        "result": {
+          "snapshot_id": "20261219-092007",
+          "node_type": "delta",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "unchanged": 7371591,
+          "changed": 2556,
+          "inserted": 5452,
+          "deleted": 173,
+          "logical_bytes": 13950131,
+          "compressed_bytes": 2056017,
+          "elapsed_seconds": 33.459054053761065,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-092007",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a79275bd9faf146735480b67269ec28354ef3838b225d2de8bec4e70f24a2930",
+            "compressed_sha256": "457e260e6e3d8306de805fc99889925e0c068728151b55f920b13fcc90374fe2",
+            "logical_bytes": 13950131,
+            "compressed_bytes": 2056017,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "50f85bb21f5cdb4365d29ae47a6d7bd56004fc4e7e373be6fe401a4cc7db503e",
+            "compressed_sha256": "2c3e88269176c173eca5d023e5514b3358be0613526a0fec00d76d1fa8c835a0",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1824,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ba188b5c7e03bd4b1c3a8ca25b4b08475e0c2e7e35c3cecb7985050dcf5f0c5d",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "captured_at": "2026-12-19T09:20:07+08:00"
+        },
+        "index_bytes": 2274635
+      },
+      {
+        "run": "B1",
+        "snapshot": "20261219-141002",
+        "load": 1.37451171875,
+        "index_before": true,
+        "clone_s": 0.06871434487402439,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 34.15614887373522,
+        "skipped": 7109622,
+        "previous": 7379599,
+        "wall_s": 34.33686,
+        "cpu_s": 31.331,
+        "read_mib": 2160.75,
+        "write_mib": 8.60938,
+        "result": {
+          "snapshot_id": "20261219-141002",
+          "node_type": "delta",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "unchanged": 7375580,
+          "changed": 3656,
+          "inserted": 469,
+          "deleted": 363,
+          "logical_bytes": 6341338,
+          "compressed_bytes": 605580,
+          "elapsed_seconds": 34.33646750822663,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-141002",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a45cf1a2fcbe73433c7df14fbddc8cf4e498a7877b66ea848e08e07d6bfc1f50",
+            "compressed_sha256": "8cdb1b61f07af0605b5b2eaf19093cc211c518e494d2a7e70e68ec1a48484c32",
+            "logical_bytes": 6341338,
+            "compressed_bytes": 605580,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "58e3b4f9e15c5500f394b35035c3ac6058f0040e1b240ddc34fe95888c215808",
+            "compressed_sha256": "c95888ca45dfde84889745352a0e6baf9e12bfcdcebe6b7d0c29adc3c1bfdc3a",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1817,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "795eb4cf5c5bf5f92b28957c36f5332b7505ef9825b7964156cd43d646dc0b0d",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "captured_at": "2026-12-19T14:10:02+08:00"
+        },
+        "index_bytes": 2274803
+      }
+    ]
+  },
+  "B2": {
+    "total": {
+      "wall_s": 105.0231,
+      "cpu_s": 95.90423,
+      "read_mib": 7060.125,
+      "write_mib": 25.48438
+    },
+    "rows": [
+      {
+        "run": "B2",
+        "snapshot": "20261219-042005",
+        "load": 2.1904296875,
+        "index_before": true,
+        "clone_s": 0.052221656776964664,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 36.36823073262349,
+        "skipped": 6417330,
+        "previous": 7353654,
+        "wall_s": 36.584,
+        "cpu_s": 33.66868,
+        "read_mib": 2709.98047,
+        "write_mib": 9.11719,
+        "result": {
+          "snapshot_id": "20261219-042005",
+          "node_type": "delta",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "unchanged": 7340490,
+          "changed": 12755,
+          "inserted": 21075,
+          "deleted": 409,
+          "logical_bytes": 45480485,
+          "compressed_bytes": 7009080,
+          "elapsed_seconds": 36.583630964159966,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-042005",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "80cbee89547ed9936416e08c601b85860efd62567fcbb256675e331f253cc764",
+            "compressed_sha256": "a16b43022673ae88c5f1ac7fbc207e5e36afb34e7bb0a7e2267dd689b2049932",
+            "logical_bytes": 45480485,
+            "compressed_bytes": 7009080,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "557623d9952a9b49f08e2fcb6a5ca1be19cd6affcf2a376d04adb9989dcce9f8",
+            "compressed_sha256": "102cbd429eb4111254499d420e56c9ae8c4d42b95d9c7f5be069ac4f7fd5ab5c",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1823,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ed2decdc8c916cdd61501f1a79e3ea9279c94066db56b791f7bb3500b6c98cdf",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "captured_at": "2026-12-19T04:20:05+08:00"
+        },
+        "index_bytes": 2273157
+      },
+      {
+        "run": "B2",
+        "snapshot": "20261219-092007",
+        "load": 1.8076171875,
+        "index_before": true,
+        "clone_s": 0.06224834406748414,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 33.55630067596212,
+        "skipped": 7212573,
+        "previous": 7374320,
+        "wall_s": 33.72363,
+        "cpu_s": 30.94061,
+        "read_mib": 2122.21094,
+        "write_mib": 7.75,
+        "result": {
+          "snapshot_id": "20261219-092007",
+          "node_type": "delta",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "unchanged": 7371591,
+          "changed": 2556,
+          "inserted": 5452,
+          "deleted": 173,
+          "logical_bytes": 13950131,
+          "compressed_bytes": 2056017,
+          "elapsed_seconds": 33.72325855726376,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-092007",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a79275bd9faf146735480b67269ec28354ef3838b225d2de8bec4e70f24a2930",
+            "compressed_sha256": "457e260e6e3d8306de805fc99889925e0c068728151b55f920b13fcc90374fe2",
+            "logical_bytes": 13950131,
+            "compressed_bytes": 2056017,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "50f85bb21f5cdb4365d29ae47a6d7bd56004fc4e7e373be6fe401a4cc7db503e",
+            "compressed_sha256": "2c3e88269176c173eca5d023e5514b3358be0613526a0fec00d76d1fa8c835a0",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1824,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ba188b5c7e03bd4b1c3a8ca25b4b08475e0c2e7e35c3cecb7985050dcf5f0c5d",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "captured_at": "2026-12-19T09:20:07+08:00"
+        },
+        "index_bytes": 2274635
+      },
+      {
+        "run": "B2",
+        "snapshot": "20261219-141002",
+        "load": 1.44873046875,
+        "index_before": true,
+        "clone_s": 0.0704534207470715,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 34.53445273730904,
+        "skipped": 7109622,
+        "previous": 7379599,
+        "wall_s": 34.69744,
+        "cpu_s": 31.28,
+        "read_mib": 2227.41797,
+        "write_mib": 8.60938,
+        "result": {
+          "snapshot_id": "20261219-141002",
+          "node_type": "delta",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "unchanged": 7375580,
+          "changed": 3656,
+          "inserted": 469,
+          "deleted": 363,
+          "logical_bytes": 6341338,
+          "compressed_bytes": 605580,
+          "elapsed_seconds": 34.697012579999864,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-141002",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a45cf1a2fcbe73433c7df14fbddc8cf4e498a7877b66ea848e08e07d6bfc1f50",
+            "compressed_sha256": "8cdb1b61f07af0605b5b2eaf19093cc211c518e494d2a7e70e68ec1a48484c32",
+            "logical_bytes": 6341338,
+            "compressed_bytes": 605580,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "58e3b4f9e15c5500f394b35035c3ac6058f0040e1b240ddc34fe95888c215808",
+            "compressed_sha256": "c95888ca45dfde84889745352a0e6baf9e12bfcdcebe6b7d0c29adc3c1bfdc3a",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1817,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "795eb4cf5c5bf5f92b28957c36f5332b7505ef9825b7964156cd43d646dc0b0d",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "captured_at": "2026-12-19T14:10:02+08:00"
+        },
+        "index_bytes": 2274803
+      }
+    ]
+  },
+  "A2": {
+    "total": {
+      "wall_s": 161.51467,
+      "cpu_s": 134.15512,
+      "read_mib": 17602.18359,
+      "write_mib": 5888.40234
+    },
+    "rows": [
+      {
+        "run": "A2",
+        "snapshot": "20261219-042005",
+        "load": 1.65380859375,
+        "index_before": false,
+        "clone_s": 7.7511939741671085,
+        "mode": "--logicalize-cache",
+        "engine_s": 45.204780294094235,
+        "skipped": null,
+        "previous": 7353654,
+        "wall_s": 53.14392,
+        "cpu_s": 45.11471,
+        "read_mib": 5849.21484,
+        "write_mib": 1959.74609,
+        "result": {
+          "snapshot_id": "20261219-042005",
+          "node_type": "delta",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "unchanged": 7340490,
+          "changed": 12755,
+          "inserted": 21075,
+          "deleted": 409,
+          "logical_bytes": 45480485,
+          "compressed_bytes": 7009080,
+          "elapsed_seconds": 53.14352955901995,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-042005",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "80cbee89547ed9936416e08c601b85860efd62567fcbb256675e331f253cc764",
+            "compressed_sha256": "a16b43022673ae88c5f1ac7fbc207e5e36afb34e7bb0a7e2267dd689b2049932",
+            "logical_bytes": 45480485,
+            "compressed_bytes": 7009080,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "557623d9952a9b49f08e2fcb6a5ca1be19cd6affcf2a376d04adb9989dcce9f8",
+            "compressed_sha256": "102cbd429eb4111254499d420e56c9ae8c4d42b95d9c7f5be069ac4f7fd5ab5c",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1823,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ed2decdc8c916cdd61501f1a79e3ea9279c94066db56b791f7bb3500b6c98cdf",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "captured_at": "2026-12-19T04:20:05+08:00"
+        },
+        "index_bytes": 0
+      },
+      {
+        "run": "A2",
+        "snapshot": "20261219-092007",
+        "load": 1.505859375,
+        "index_before": false,
+        "clone_s": 8.317126547917724,
+        "mode": "--logicalize-cache",
+        "engine_s": 45.44785731425509,
+        "skipped": null,
+        "previous": 7374320,
+        "wall_s": 53.89621,
+        "cpu_s": 44.30813,
+        "read_mib": 5870.21484,
+        "write_mib": 1962.88281,
+        "result": {
+          "snapshot_id": "20261219-092007",
+          "node_type": "delta",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "unchanged": 7371591,
+          "changed": 2556,
+          "inserted": 5452,
+          "deleted": 173,
+          "logical_bytes": 13950131,
+          "compressed_bytes": 2056017,
+          "elapsed_seconds": 53.89583038073033,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-092007",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a79275bd9faf146735480b67269ec28354ef3838b225d2de8bec4e70f24a2930",
+            "compressed_sha256": "457e260e6e3d8306de805fc99889925e0c068728151b55f920b13fcc90374fe2",
+            "logical_bytes": 13950131,
+            "compressed_bytes": 2056017,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "50f85bb21f5cdb4365d29ae47a6d7bd56004fc4e7e373be6fe401a4cc7db503e",
+            "compressed_sha256": "2c3e88269176c173eca5d023e5514b3358be0613526a0fec00d76d1fa8c835a0",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1824,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ba188b5c7e03bd4b1c3a8ca25b4b08475e0c2e7e35c3cecb7985050dcf5f0c5d",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "captured_at": "2026-12-19T09:20:07+08:00"
+        },
+        "index_bytes": 0
+      },
+      {
+        "run": "A2",
+        "snapshot": "20261219-141002",
+        "load": 1.9052734375,
+        "index_before": false,
+        "clone_s": 8.40945534221828,
+        "mode": "--logicalize-cache",
+        "engine_s": 45.93379291519523,
+        "skipped": null,
+        "previous": 7379599,
+        "wall_s": 54.45576,
+        "cpu_s": 44.71754,
+        "read_mib": 5882.23828,
+        "write_mib": 1965.76172,
+        "result": {
+          "snapshot_id": "20261219-141002",
+          "node_type": "delta",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "unchanged": 7375580,
+          "changed": 3656,
+          "inserted": 469,
+          "deleted": 363,
+          "logical_bytes": 6341338,
+          "compressed_bytes": 605580,
+          "elapsed_seconds": 54.455360535066575,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-141002",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a45cf1a2fcbe73433c7df14fbddc8cf4e498a7877b66ea848e08e07d6bfc1f50",
+            "compressed_sha256": "8cdb1b61f07af0605b5b2eaf19093cc211c518e494d2a7e70e68ec1a48484c32",
+            "logical_bytes": 6341338,
+            "compressed_bytes": 605580,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "58e3b4f9e15c5500f394b35035c3ac6058f0040e1b240ddc34fe95888c215808",
+            "compressed_sha256": "c95888ca45dfde84889745352a0e6baf9e12bfcdcebe6b7d0c29adc3c1bfdc3a",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1817,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "795eb4cf5c5bf5f92b28957c36f5332b7505ef9825b7964156cd43d646dc0b0d",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "captured_at": "2026-12-19T14:10:02+08:00"
+        },
+        "index_bytes": 0
+      }
+    ]
+  },
+  "M": {
+    "total": {
+      "wall_s": 122.01941,
+      "cpu_s": 112.87164,
+      "read_mib": 8263.35938,
+      "write_mib": 25.5
+    },
+    "rows": [
+      {
+        "run": "M",
+        "snapshot": "20261219-042005",
+        "load": 1.52587890625,
+        "index_before": false,
+        "clone_s": 0.05189606174826622,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 53.30579121084884,
+        "skipped": 0,
+        "previous": 7353654,
+        "wall_s": 53.54773,
+        "cpu_s": 50.57482,
+        "read_mib": 3896.36719,
+        "write_mib": 9.125,
+        "result": {
+          "snapshot_id": "20261219-042005",
+          "node_type": "delta",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "unchanged": 7340490,
+          "changed": 12755,
+          "inserted": 21075,
+          "deleted": 409,
+          "logical_bytes": 45480485,
+          "compressed_bytes": 7009080,
+          "elapsed_seconds": 53.547329004853964,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-042005",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "80cbee89547ed9936416e08c601b85860efd62567fcbb256675e331f253cc764",
+            "compressed_sha256": "a16b43022673ae88c5f1ac7fbc207e5e36afb34e7bb0a7e2267dd689b2049932",
+            "logical_bytes": 45480485,
+            "compressed_bytes": 7009080,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "557623d9952a9b49f08e2fcb6a5ca1be19cd6affcf2a376d04adb9989dcce9f8",
+            "compressed_sha256": "102cbd429eb4111254499d420e56c9ae8c4d42b95d9c7f5be069ac4f7fd5ab5c",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1823,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ed2decdc8c916cdd61501f1a79e3ea9279c94066db56b791f7bb3500b6c98cdf",
+          "records": 7374320,
+          "value_bytes": 11993194659,
+          "captured_at": "2026-12-19T04:20:05+08:00"
+        },
+        "index_bytes": 2277605
+      },
+      {
+        "run": "M",
+        "snapshot": "20261219-092007",
+        "load": 1.47265625,
+        "index_before": true,
+        "clone_s": 0.06670930003747344,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 33.69989683618769,
+        "skipped": 7213166,
+        "previous": 7374320,
+        "wall_s": 33.87437,
+        "cpu_s": 30.98451,
+        "read_mib": 2129.78125,
+        "write_mib": 7.75781,
+        "result": {
+          "snapshot_id": "20261219-092007",
+          "node_type": "delta",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "unchanged": 7371591,
+          "changed": 2556,
+          "inserted": 5452,
+          "deleted": 173,
+          "logical_bytes": 13950131,
+          "compressed_bytes": 2056017,
+          "elapsed_seconds": 33.8739822069183,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-092007",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a79275bd9faf146735480b67269ec28354ef3838b225d2de8bec4e70f24a2930",
+            "compressed_sha256": "457e260e6e3d8306de805fc99889925e0c068728151b55f920b13fcc90374fe2",
+            "logical_bytes": 13950131,
+            "compressed_bytes": 2056017,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "50f85bb21f5cdb4365d29ae47a6d7bd56004fc4e7e373be6fe401a4cc7db503e",
+            "compressed_sha256": "2c3e88269176c173eca5d023e5514b3358be0613526a0fec00d76d1fa8c835a0",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1824,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "ba188b5c7e03bd4b1c3a8ca25b4b08475e0c2e7e35c3cecb7985050dcf5f0c5d",
+          "records": 7379599,
+          "value_bytes": 12003965454,
+          "captured_at": "2026-12-19T09:20:07+08:00"
+        },
+        "index_bytes": 2279087
+      },
+      {
+        "run": "M",
+        "snapshot": "20261219-141002",
+        "load": 1.38232421875,
+        "index_before": true,
+        "clone_s": 0.07127354899421334,
+        "mode": "--logicalize-linked-cache",
+        "engine_s": 34.41611232701689,
+        "skipped": 7112487,
+        "previous": 7379599,
+        "wall_s": 34.57934,
+        "cpu_s": 31.29756,
+        "read_mib": 2236.69531,
+        "write_mib": 8.60938,
+        "result": {
+          "snapshot_id": "20261219-141002",
+          "node_type": "delta",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "unchanged": 7375580,
+          "changed": 3656,
+          "inserted": 469,
+          "deleted": 363,
+          "logical_bytes": 6341338,
+          "compressed_bytes": 605580,
+          "elapsed_seconds": 34.57896508509293,
+          "raw_deleted": true
+        },
+        "tail": {
+          "snapshot": "20261219-141002",
+          "world_name": "level",
+          "type": "delta",
+          "object": {
+            "logical_sha256": "a45cf1a2fcbe73433c7df14fbddc8cf4e498a7877b66ea848e08e07d6bfc1f50",
+            "compressed_sha256": "8cdb1b61f07af0605b5b2eaf19093cc211c518e494d2a7e70e68ec1a48484c32",
+            "logical_bytes": 6341338,
+            "compressed_bytes": 605580,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "sidecar": {
+            "logical_sha256": "58e3b4f9e15c5500f394b35035c3ac6058f0040e1b240ddc34fe95888c215808",
+            "compressed_sha256": "c95888ca45dfde84889745352a0e6baf9e12bfcdcebe6b7d0c29adc3c1bfdc3a",
+            "logical_bytes": 6238,
+            "compressed_bytes": 1817,
+            "codec": "zstd",
+            "compression_level": 6
+          },
+          "state_sha256": "795eb4cf5c5bf5f92b28957c36f5332b7505ef9825b7964156cd43d646dc0b0d",
+          "records": 7379705,
+          "value_bytes": 12004245235,
+          "captured_at": "2026-12-19T14:10:02+08:00"
+        },
+        "index_bytes": 2279255
+      }
+    ]
+  },
+  "A1.replay": {
+    "records": 7379705,
+    "value_bytes": 12004245235,
+    "sha256": "795eb4cf5c5bf5f92b28957c36f5332b7505ef9825b7964156cd43d646dc0b0d",
+    "wall_seconds": 22.6447
+  },
+  "B1.replay": {
+    "records": 7379705,
+    "value_bytes": 12004245235,
+    "sha256": "795eb4cf5c5bf5f92b28957c36f5332b7505ef9825b7964156cd43d646dc0b0d",
+    "wall_seconds": 22.8899
+  }
+}
