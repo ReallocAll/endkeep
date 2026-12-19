@@ -82,7 +82,7 @@ class EndKeepPlugin(Plugin):
         self._pending_capture_scheduled_for: str | None = None
         self._pending_capture_required_bytes = 0
         self._pending_mutations: dict[str, PendingMutation] = {}
-        self._active = True
+        self._active = False
         self._recipient = None
         self._mutation_label = ""
         self._capture_sender = None
@@ -147,6 +147,9 @@ class EndKeepPlugin(Plugin):
             return tr(self, sender, key, **kw)
 
         action = args[0] if args else ("gui" if hasattr(sender, "send_form") else "overview")
+        # An invalid replacement must not leave a different deletion armed.
+        if action in ("delete", "rollover", "renumber"):
+            self._pending_mutations.pop(self._confirmation_sender_key(sender), None)
         repo = self._repository
         if action == "help":
             sender.send_message(t("help"))
@@ -347,7 +350,12 @@ class EndKeepPlugin(Plugin):
 
     def _tick(self) -> None:
         capture, repository = self._capture, self._repository
-        if self._runtime_config and self._runtime_config.capture.skip_if_inactive and self.server.online_players:
+        if (
+            self._runtime_config
+            and self._runtime_config.capture.skip_if_inactive
+            and not self._active
+            and self.server.online_players
+        ):
             self._active = True
         if capture is not None:
             was_busy = capture.busy
@@ -503,13 +511,17 @@ class EndKeepPlugin(Plugin):
             return
         if kind == "error":
             self._notify(self._recipient or self._capture_sender, "failed", error=result.get("error", ""))
-            self._recipient = self._capture_sender = None
-            self._clear_pending_capture()
+            self._recipient = None
+            if result.get("job") == "pre_capture" or not self._repository.ready:
+                self._clear_pending_capture()
+                self._capture_sender = None
+            elif result.get("job") == "refresh":
+                self._capture_sender = None
             return
 
         if kind == "cancelled":
             cancelled_kind = result.get("cancelled_kind", "repository")
-            self._notify(self._recipient, "cancelled")
+            self._notify(self._capture_sender if cancelled_kind == "pre_capture" else self._recipient, "cancelled")
             self._recipient = None
             if cancelled_kind == "pre_capture":
                 self._capture_sender = None
@@ -736,8 +748,6 @@ class EndKeepPlugin(Plugin):
 
         key = self._confirmation_sender_key(sender)
         try:
-            # A fresh preview replaces the previous choice even if planning fails.
-            self._pending_mutations.pop(key, None)
             plan = repository.plan_mutation(operation, snapshot)
             self._pending_mutations[key] = PendingMutation(
                 operation, snapshot, int(plan["generation"]), repository.revision
@@ -745,6 +755,7 @@ class EndKeepPlugin(Plugin):
         except Exception as exc:
             key = {
                 "Cannot delete the only backup.": "onlyBackup",
+                "cannot delete the only recovery point": "onlyCompressed",
                 "All older backups are pinned.": "allPinned",
                 "Compress the backup before rollover.": "compressFirst",
                 "repository is busy or unavailable": "busy",
@@ -794,6 +805,8 @@ class EndKeepPlugin(Plugin):
             return
 
         try:
+            # The worker can finish deleting the selected row as soon as it is submitted.
+            title = label(Catalog.resolve(repository.rows, preview.snapshot)) if preview.operation != "renumber" else ""
             accepted = (
                 repository.edit("renumber", "all")
                 if preview.operation == "renumber"
@@ -810,9 +823,7 @@ class EndKeepPlugin(Plugin):
 
         self._pending_mutations.pop(key, None)
         self._recipient = sender
-        self._mutation_label = (
-            label(Catalog.resolve(repository.rows, preview.snapshot)) if preview.operation != "renumber" else ""
-        )
+        self._mutation_label = title
 
     def _command_export(self, sender: CommandSender, snapshot: str, profile: str | None = None) -> None:
         repository = self._repository

@@ -160,3 +160,43 @@ def test_native_parent_pipe_eof_terminates_blocked_child(binary, tmp_path):
         if p.poll() is None:
             p.kill()
             p.wait()
+
+
+def test_invalid_catalog_does_not_report_successful_startup(binary, tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "catalog.json").write_text("{", encoding="utf-8")
+    service = controller(tmp_path, binary)
+    try:
+        failure = result(service)
+        assert failure["kind"] == "error" and failure["job"] == "startup"
+        assert not service.ready
+        assert not service.start_maintenance("FULL")
+    finally:
+        service.close()
+        wait_closed(service)
+
+
+def test_failed_compression_defers_cleanup(binary, tmp_path, monkeypatch):
+    service = controller(tmp_path, binary, keep_days=0, keep_last=1)
+    try:
+        assert result(service)["kind"] == "startup"
+        for i in range(2):
+            add_raw(tmp_path, f"20261219-00000{i}", [(b"a", bytes([i]))], b"level")
+        assert service.start_maintenance("LOGIC_ONLY")
+        assert len(result(service)["maintenance"]["committed"]) == 2
+        head = service.manifests.load_current()
+        add_raw(tmp_path, "20261219-000002", [(b"a", b"2")], b"level")
+
+        def fail(*args, **kwargs):
+            raise OSError("simulated read failure")
+
+        monkeypatch.setattr(service.logicalizer, "logicalize", fail)
+        assert service.start_maintenance("FULL")
+        report = result(service)["maintenance"]
+        assert report["failures"] and report["retention"] is None and report["gc"] is None
+        assert service.manifests.load_current() == head
+        assert len(service.rows) == 3
+    finally:
+        service.close()
+        wait_closed(service)

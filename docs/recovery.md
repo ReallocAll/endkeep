@@ -30,13 +30,16 @@ suffix. Export never changes the active world.
 
 ## Restore without Endstone
 
-Extract `endkeep-offline.zip` from the [release](https://github.com/ReallocAll/endkeep/releases)
+Extract `endkeep-offline.zip` from the [matching release](https://github.com/ReallocAll/endkeep/releases)
 and keep `bin/` beside `endkeep.py`. Use Python 3.9 or newer on Windows or Linux x86-64.
 Stop Endstone or work on a separate copy. Run `python endkeep.py` and select
 the backup folder if prompted. Press Enter to select the latest backup, then
 Enter again to restore into a new `restored-<number>` folder. Use L for the
 full list, O to change folders or V to verify compressed backups.
-With Python 3.9 or 3.10, select custom storage folders manually.
+With Python 3.9 or 3.10, select custom storage folders manually. For scripts,
+pass the path to the `repo/` subfolder explicitly. Run the examples below
+from the directory containing `endkeep.py` and `backups/`. Replace `7` with
+the number from `list`, or omit `--snapshot 7` to restore the latest backup.
 
 ### Linux
 
@@ -44,14 +47,14 @@ For scripted recovery:
 
 ```sh
 python3 endkeep.py --repo backups/repo list
-python3 endkeep.py --repo backups/repo restore restored-world
+python3 endkeep.py --repo backups/repo restore restored-world --snapshot 7
 ```
 
 ### Windows (PowerShell)
 
 ```powershell
 python endkeep.py --repo backups/repo list
-python endkeep.py --repo backups/repo restore restored-world
+python endkeep.py --repo backups/repo restore restored-world --snapshot 7
 ```
 
 ### Restore profiles
@@ -85,7 +88,9 @@ Start the server and [take a new backup](../README.md#quick-start).
 
 ## Offline management
 
-The standalone tool also supports `delete` and `rollover` with confirmation.
+Use `python endkeep.py --repo backups/repo verify` to check compressed backups.
+The offline `delete` and `rollover` commands operate on compressed backups only.
+Rollover preserves pins. Explicit deletion can remove a pin.
 Stop other repository users and [copy your backups](#copy-your-backups) first.
 See `--help`. Installing the wheel with pip also provides the `endkeep` CLI;
 placing it in `plugins/` alone does not.

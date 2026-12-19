@@ -167,6 +167,8 @@ class EndKeepScheduler:
         return self._state.pending_maintenance()
 
     def dispatch_pending(self) -> ScheduleEvent | None:
+        if not self._config.enabled:
+            return None
         event = self._state.pending_maintenance()
         if event is None:
             return None
@@ -179,6 +181,8 @@ class EndKeepScheduler:
         return self._state.clear_pending_maintenance(request_id)
 
     def tick(self, now: datetime | None = None) -> list[ScheduleEvent]:
+        if not self._config.enabled:
+            return []
         current = now or datetime.now()
         hhmm = current.strftime("%H:%M")
         date_string = current.date().isoformat()

@@ -160,3 +160,20 @@ def test_queue_and_trigger_ledger_are_persisted_in_one_atomic_save(tmp_path: Pat
     persisted = json.loads(state_path.read_text(encoding="utf-8"))
     assert persisted["maintenance"]["18:30"] == "2026-10-06"
     assert persisted["pending_maintenance"]["request_id"] == accepted[0].request_id
+
+
+def test_disabled_scheduler_preserves_pending_job_until_reenabled(tmp_path):
+    from dataclasses import replace
+
+    state = SchedulerState(tmp_path / "state.json")
+    scheduler = EndKeepScheduler(_config(), state, lambda event: False)
+    scheduler.tick(datetime(2026, 12, 19, 6, 0))
+    queued = scheduler.pending_maintenance
+    assert queued is not None
+    events = []
+    disabled = EndKeepScheduler(replace(_config(), enabled=False), state, _accepting_dispatch(events))
+    assert disabled.dispatch_pending() is None
+    assert disabled.tick(datetime(2026, 12, 19, 12, 0)) == []
+    assert not events
+    enabled = EndKeepScheduler(_config(), state, _accepting_dispatch(events))
+    assert enabled.dispatch_pending() == queued

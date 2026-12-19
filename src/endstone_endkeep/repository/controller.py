@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import time
 from dataclasses import asdict
 from functools import partial
@@ -68,24 +67,22 @@ class RepositoryController(RepositoryService):
             return super()._execute_job(kind, function, *args)
         finally:
             if self._owns:
-                try:
+                with RepositoryLock(self.repo_root):
                     manifest = self.manifests.load_current()
-                    with RepositoryLock(self.repo_root):
-                        rows = Catalog(self.repo_root).rows(manifest, persist=True)
-                    if self.rows != rows:
-                        self.revision += 1
-                    self.rows = rows
+                    rows = Catalog(self.repo_root).rows(manifest, persist=True)
                     pending = len(self.queue.pending())
-                    self._manifest, self._raw_pending = manifest, pending
-                except Exception:
-                    self.rows = []
-                    self._manifest, self._raw_pending = None, None
-                    logging.getLogger(__name__).exception("Could not refresh repository status")
+                if self.rows != rows:
+                    self.revision += 1
+                self.rows = rows
+                self._manifest, self._raw_pending = manifest, pending
 
     def _submit(self, kind, stages, function, *args, mode=None) -> bool:
         if kind != "startup" and not self.ready:
             return False
-        return super()._submit(kind, stages, function, *args, mode=mode)
+        accepted = super()._submit(kind, stages, function, *args, mode=mode)
+        if accepted:
+            self._submitted_kind = kind
+        return accepted
 
     def start_maintenance(self, mode: MaintenanceMode, *, request_id: str | None = None) -> bool:
         if not super().start_maintenance(mode):
@@ -208,7 +205,7 @@ class RepositoryController(RepositoryService):
                 self.ready = True
             payload = asdict(result)
         except Exception as exc:
-            payload = {"kind": "error", "error": f"{type(exc).__name__}: {exc}"}
+            payload = {"kind": "error", "job": self._submitted_kind, "error": f"{type(exc).__name__}: {exc}"}
         if request_id is not None:
             payload["request_id"] = request_id
         return payload

@@ -99,6 +99,8 @@ class Catalog:
 
     def edit(self, rows, action, snapshot, value=""):
         if action == "renumber":
+            if len(rows) != len(self.entries):
+                raise ValueError("Cannot renumber while some backups are unreadable.")
             for num, row in enumerate(rows, 1):
                 self.entries[row["snapshot"]]["number"] = num
             self.data["next"] = len(rows) + 1

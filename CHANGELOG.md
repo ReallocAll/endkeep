@@ -14,7 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
-- Pin manual backups by default. Export to a new folder under `worlds/` and allow backups after switching worlds.
+- Pin new manual backups by default. Existing backups start unpinned. Use `backup unpin <number>` to resume automatic cleanup.
+- Export to a new folder under `worlds/` by default. Allow backups after switching worlds.
+- Run the standalone recovery tool with Python 3.9 or later. Plugin requirements are unchanged.
+- Defer cleanup when compression fails and pause queued maintenance while scheduling is disabled.
 
 ## [0.5.0] - 2026-12-19
 

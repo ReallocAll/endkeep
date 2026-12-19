@@ -46,12 +46,19 @@ jobs are due together, EndKeep requests capture first and queues maintenance
 until capture finishes.
 
 `enabled = false` disables scheduled work and manual capture. Other manual
-commands remain available.
+commands remain available. A queued maintenance task waits until scheduling
+is enabled again. Set `capture.skip_if_inactive = true` to skip a scheduled
+backup if no players were online since the last capture or server start.
+An empty repository still gets its first backup.
 
 ## Retention
 
-Pinned backups do not count toward the recent backup limit. Keep points protected by **either** rule. Defaults: seven days or the latest
-28 points, whichever retains more history. To keep only the latest 14:
+By default, EndKeep keeps every backup from the last seven days and the
+latest 28 unpinned backups. Pinned backups are always kept during cleanup.
+For example, with `keep_days = 0`, `keep_last = 14` and three pinned backups,
+full maintenance keeps 17 backups once there are enough unpinned backups.
+
+To keep the latest 14 unpinned backups plus any pins, use these settings.
 
 ```toml
 [retention]
@@ -69,11 +76,10 @@ Allow space for more than the compressed repository:
 
 | Under `storage.path` | Contents |
 | --- | --- |
-| `repo/` | Committed recovery points. |
+| `repo/` | Compressed backups and the catalog of numbers, names and pins. |
 | `raw/` | Uncompressed backups, each roughly world-sized. |
 | `latest-state/` | Rebuildable cache, roughly world-sized; enabled by default. |
 | `work/` | Temporary processing files. |
-
 
 EndKeep reserves 5 GiB by default in addition to the next capture's size.
 When pending count, age or free-space limits are reached, it tries to process
@@ -87,7 +93,11 @@ to older caches automatically. Unchanged ranges skip reads from the previous
 world. EndKeep still scans the current world and can rebuild the cache from
 committed backups.
 
-Changing `storage.path` does not move existing backups. See [switching worlds](recovery.md#resume-backups).
+Both storage paths may be absolute or relative to the server directory.
+Changing `storage.path` selects another repository. To move existing backups,
+stop the server, copy the entire folder to the new location and update the
+path. Check `/backup list` after restarting. Keep the original until you have
+tested a restore. For a different world, see [switching worlds](recovery.md#resume-backups).
 
 ## Options
 

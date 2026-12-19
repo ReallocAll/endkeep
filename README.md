@@ -32,12 +32,11 @@ for pending captures, the cache and temporary files.
 
 ## Features
 
-- Browse, name, pin and export backups from the [in-game menu](docs/using-endkeep.md#in-game-menu).
+- Back up the active world four times a day by default, or save a named backup on demand.
+- Pin important backups and let scheduled maintenance compress and clean up the rest.
+- Browse, verify and export backups from the [operator menu](docs/using-endkeep.md#in-game-menu) or console.
 - Use English, Simplified Chinese or a [custom translation](docs/configuration.md#languages).
-- Automatic backups four times a day by default, plus manual snapshots.
-- Scheduled maintenance and configurable retention.
-- Backup verification and individual recovery point deletion.
-- Online world exports and [standalone recovery](docs/recovery.md#restore-without-endstone).
+- [Restore offline](docs/recovery.md#restore-without-endstone) even if the server cannot start.
 
 ## Installation
 
@@ -56,15 +55,14 @@ Release packages target x86-64; Linux requires glibc 2.34 or newer.
 
 ## Quick start
 
-Backups run automatically. Use `/backup` in game to open the operator menu.
-From the console, try:
+Open `/backup` in game as an operator, or try these commands in the server console.
 
-1. `backup create Before update` saves a named backup. Manual backups are pinned by default.
-2. `backup list` shows recent backups. An asterisk marks a pinned backup.
-3. `backup export latest` writes a separate world under `worlds/`.
+1. Run `backup create Before update` and wait for the backup number.
+2. Run `backup list`. An asterisk marks a pinned backup. Manual backups are pinned by default.
+3. Run `backup export 7`, replacing `7` with your number. EndKeep prints the new folder under `worlds/`.
 
-You can [export](docs/recovery.md#export-from-a-running-server) as soon as capture finishes.
-[Scheduled maintenance](docs/using-endkeep.md#automatic-backups) compresses backups later.
+You can export immediately. [Scheduled maintenance](docs/using-endkeep.md#automatic-backups)
+compresses backups later. Use `backup unpin 7` when the normal retention policy should apply.
 
 ## Documentation
 

@@ -167,3 +167,29 @@ def test_direct_delete_of_pinned_backup_without_confirmation() -> None:
     assert harness.on_command(sender, SimpleNamespace(name="backup"), ["delete", "1"])
     assert harness._repository.mutations == [("delete", SNAPSHOT, 7)]
     assert not harness._pending_mutations
+
+
+def test_unknown_target_replaces_previous_confirmation():
+    harness = CommandHarness()
+    sender = Sender("admin")
+    cmd = SimpleNamespace(name="backup")
+    harness.on_command(sender, cmd, ["delete", "1"])
+    harness.on_command(sender, cmd, ["delete", "404"])
+    harness.on_command(sender, cmd, ["confirm"])
+    assert "No pending preview" in sender.errors[-1]
+    assert not harness._repository.mutations
+
+
+def test_fast_delete_keeps_label_after_worker_removes_row():
+    harness = CommandHarness()
+    sender = Sender("admin")
+    cmd = SimpleNamespace(name="backup")
+    harness.on_command(sender, cmd, ["delete", "1"])
+
+    def finish(*args, **kwargs):
+        harness._repository.rows = []
+        return True
+
+    harness._repository.start_mutation = finish
+    harness.on_command(sender, cmd, ["confirm"])
+    assert harness._mutation_label == '#1 "Test"'

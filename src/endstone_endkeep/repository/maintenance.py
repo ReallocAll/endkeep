@@ -27,7 +27,9 @@ from .rollover import Rollover, RolloverResult
 from .verify import RepositoryVerifier, VerifyReport
 
 MaintenanceMode = Literal["FULL", "LOGIC_ONLY"]
-JobKind = Literal["maintenance", "pre_capture", "verify", "mutation", "export", "cancelled", "startup", "refresh"]
+JobKind = Literal[
+    "maintenance", "pre_capture", "verify", "mutation", "export", "cancelled", "startup", "refresh", "stats"
+]
 
 
 @dataclass(frozen=True)
@@ -548,7 +550,8 @@ class RepositoryService:
             gc = None
             verify = None
 
-            if mode == "FULL":
+            # Keep the last known history intact when an incoming backup cannot be processed.
+            if mode == "FULL" and not failures:
                 self._checkpoint()
                 self.tracker.update(
                     stage="Retention",
