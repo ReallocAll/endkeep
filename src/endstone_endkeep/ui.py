@@ -104,9 +104,11 @@ def menu(plugin, player, screen="main", page=0, selected=None, pinned=False):
             if selected not in repo.rows:
                 p.send_error_message(t("stale"))
                 return
+            sender_key = plugin._confirmation_sender_key(p)
+            previous = plugin._pending_mutations.get(sender_key)
             send(p, ["delete", key])
-            token = plugin._pending_mutations.get(plugin._confirmation_sender_key(p))
-            if token:
+            token = plugin._pending_mutations.get(sender_key)
+            if token and token is not previous:
 
                 def commit(who):
                     if valid(who) and plugin._pending_mutations.get(plugin._confirmation_sender_key(who)) is token:

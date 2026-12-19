@@ -182,6 +182,7 @@ def command_mutation(
     manifests, objects, reader = _runtime(repo)
     with RepositoryLock(repo):
         manifest = _load_manifest(manifests)
+        snapshot = Catalog.resolve(Catalog(repo).rows(manifest), snapshot)["snapshot"]
         index = reader._index_of(manifest, snapshot)
         if operation == "delete":
             if len(manifest.chain) == 1:

@@ -77,3 +77,21 @@ def test_catalog_across_worlds_and_pins(tmp_path: Path):
     rows = Catalog(repo).rows(manifest)
     assert [r["number"] for r in rows] == [1, 2]
     assert rows[0]["pinned"] and rows[0]["name"] == "Hello"
+
+
+def test_upgrade_comments_and_defaults_are_idempotent(tmp_path):
+    from endstone_endkeep.config import reconcile_config_file
+
+    path = tmp_path / "config.toml"
+    original = '# User note\nenabled = false\nnotes = """a\nenabled = true\nb"""\n[capture]\ntimes = ["03:15"]\n'
+    path.write_text(original, encoding="utf-8")
+    assert reconcile_config_file(path)
+    contents = path.read_text("utf-8")
+    settings = tomllib.loads(contents)
+    assert "# User note" in contents and "# Exclude manual backups" in contents
+    assert settings["enabled"] is False
+    assert settings["notes"] == "a\nenabled = true\nb"
+    assert settings["capture"]["times"] == ["03:15"]
+    assert settings["capture"]["pin_manual"] and settings["commands"]["confirm_delete"]
+    assert not reconcile_config_file(path)
+    assert path.read_text("utf-8") == contents

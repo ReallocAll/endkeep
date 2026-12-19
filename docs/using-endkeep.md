@@ -5,68 +5,48 @@ plugins or data stored outside the world.
 
 ## Automatic backups
 
-Backups have two stages:
+By default EndKeep captures the active world at 12:00, 16:30, 20:30 and 23:45
+in server-local time. Recent changes may still be in memory. A finished capture
+is ready to export. Maintenance compresses it at 06:00 or 18:30 without changing
+its number. The first scheduled maintenance also cleans up and verifies backups.
 
-- **Capture:** copy the world files BDS makes available into `raw/`. Recent
-  changes may still be in memory.
-- **Maintenance:** process pending snapshots into `repo/` and remove their
-  raw copies. Committed snapshots appear in `/backup list` as recovery points.
-
-By default, EndKeep captures at 12:00, 16:30, 20:30 and 23:45, with maintenance
-at 06:00 (full) and 18:30. Times are server-local. For example, the 20:30
-capture normally becomes a recovery point the following morning.
-
-See [schedules](configuration.md#schedules) and [retention](configuration.md#retention)
-to change these defaults.
+See [schedules](configuration.md#schedules) and [retention](configuration.md#retention).
 
 ## Reading backup status
 
-After `/backup create`, wait for `Snapshot <id> captured` in the log.
-An example `/backup status` before the first maintenance:
-
-```text
-EndKeep: enabled=True capture=idle held=False repository=idle health=HEALTHY
-raw_pending=1 generation=None snapshots=0
-```
-
-| Field | Meaning |
-| --- | --- |
-| `capture` / `held` | Capture state and whether BDS is holding saves. |
-| `repository` | Current repository task or `idle`. |
-| `health` | `HEALTHY` means no known repository failure. |
-| `raw_pending` | Pending snapshots on disk. |
-| `snapshots` | Committed recovery points. |
-| `generation` | Repository revision; `None` before the first commit. |
-
-To commit a pending snapshot immediately, wait until idle and run
-`/backup maintenance`. Check `failures=0` in the completion log and confirm
-the ID with `/backup list`.
+Run `/backup` for the operator menu or a console summary. Use `/backup status`
+for activity and schedules. `/backup stats` measures files under the backup
+folder. Exported worlds outside that folder are excluded.
 
 ## Commands
 
-Run from the console or an account with `endkeep.admin` (operators by default).
+Use `/backup help` for all commands. Omit the slash in the console.
+Use a number, the original timestamp ID or `latest` to select a backup.
+Numbers stay assigned until an operator runs `/backup renumber`.
 
-| Command | Description |
+| Example | Result |
 | --- | --- |
-| `/backup status` | Show backup status and progress. |
-| `/backup create` | Request a capture. |
-| `/backup list [page]` | List all recovery points, or 10 per page (newest first). |
-| `/backup maintenance` | Process pending snapshots. |
-| `/backup maintenance full` | Also apply retention, reclaim space and verify. |
-| `/backup verify` | Check repository structure and file sizes. |
-| `/backup verify deep` | Verify stored data and logical world states. |
-| `/backup export <id> [fast\|balanced\|compact]` | Export a world to a separate folder. |
-| `/backup delete <id>` | Preview deleting one point, except the last remaining point. |
-| `/backup rollover <id>` | Preview deleting all points older than the selected one. |
-| `/backup confirm` | Confirm a delete or rollover. |
-| `/backup cancel` | Cancel a supported running repository task. |
-| `/backup reload` | Reload configuration while idle. |
+| `/backup create Before update` | Save a named backup. The name is optional. |
+| `/backup list 2` | Show the second page, newest first. |
+| `/backup list pinned` | Show pinned backups. Other filters include `manual`, `all` and dates like `2026-12-19`. |
+| `/backup find 2026-12-19 16:30` | Find the last backup at or before that time. |
+| `/backup info 7` | Show the world, creator and retention status. |
+| `/backup rename 7 Spawn rebuild` | Change the display name. |
+| `/backup pin 7` | Exclude this backup from automatic cleanup and rollover. |
+| `/backup unpin 7` | Apply ordinary retention again. |
+| `/backup export 7` | Create a separate world. |
+| `/backup prune` | Preview how many compressed backups would expire. |
+| `/backup delete 7` | Delete this backup, even if pinned. |
+| `/backup rollover 7` | Remove earlier unpinned compressed backups. Choose a compressed target. |
+| `/backup maintenance full` | Compress, clean up and verify. Omit `full` for compression only. |
+| `/backup verify deep` | Verify compressed backup contents. |
+| `/backup cancel` | Request cancellation of active work. |
+| `/backup reload` | Reload settings and language files while idle. |
 
-Before removing history, [copy your backups](recovery.md#copy-your-backups).
-Review the preview (up to four IDs plus a count of the rest), then confirm
-from the same account or console. A preview has no timeout but is replaced
-by a new preview or invalidated by a generation change, reload or restart.
-Cancellation does not clear a preview or undo a commit.
+[Copy your backups](recovery.md#copy-your-backups) before removing history.
+By default, use `/backup confirm` from the same account or console to approve
+a deletion, rollover or renumbering. Repeat the original command if the
+backup list changes. Cancellation cannot undo committed changes.
 
 ## Disk space and backup health
 

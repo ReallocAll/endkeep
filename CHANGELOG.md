@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Manage named, numbered and pinned backups in game or from the console.
+- Load English, Simplified Chinese and custom language files. Fill missing configuration settings and comments.
+- Restore uncompressed backups immediately and run interactive offline recovery from one Windows and Linux package.
+
+### Changed
+
+- Pin manual backups by default. Export to a new folder under `worlds/` and allow backups after switching worlds.
+
 ## [0.5.0] - 2026-12-19
 
 ### Changed

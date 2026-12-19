@@ -3,7 +3,10 @@
 Edit `plugins/endkeep/config.toml`, created on first startup.
 Run `/backup reload` when EndKeep is idle and check the log for errors.
 Use the [default configuration](../src/endstone_endkeep/config.toml) as a reference.
-Edit existing keys rather than adding duplicate sections.
+Startup and reload add missing settings and comments. To add a language,
+copy `plugins/endkeep/languages/en_US.toml`, name it after a locale and
+translate the values. Keep placeholders such as `{id}`. Players use their
+client locale when available. Missing strings fall back to English.
 
 ## Schedules
 
@@ -32,7 +35,7 @@ commands remain available.
 
 ## Retention
 
-Keep points protected by **either** rule. Defaults: seven days or the latest
+Pinned backups do not count toward the recent backup limit. Keep points protected by **either** rule. Defaults: seven days or the latest
 28 points, whichever retains more history. To keep only the latest 14:
 
 ```toml
@@ -55,7 +58,7 @@ Allow space for more than the compressed repository:
 | `raw/` | Pending snapshots, each roughly world-sized. |
 | `latest-state/` | Rebuildable cache, roughly world-sized; enabled by default. |
 | `work/` | Temporary processing files. |
-| `exports/` | Full exported worlds; remove finished exports when no longer needed. |
+
 
 EndKeep reserves 5 GiB by default in addition to the next capture's size.
 When pending count, age or free-space limits are reached, it tries to process
@@ -69,8 +72,7 @@ to older caches automatically. Unchanged ranges skip reads from the previous
 world. EndKeep still scans the current world and can rebuild the cache from
 committed backups.
 
-Changing `storage.path` does not move existing backups. Use a new folder
-for a [renamed world](recovery.md#resume-backups).
+Changing `storage.path` does not move existing backups. See [switching worlds](recovery.md#resume-backups).
 
 ## Options
 
@@ -78,6 +80,11 @@ Dotted names indicate TOML section and key, e.g. `capture.times`.
 
 | Setting | Default | Allowed values / meaning |
 | --- | --- | --- |
+| `language` | `en_US` | Console and fallback locale. Includes `zh_CN`. |
+| `capture.pin_manual` | `true` | Pin manual backups by default. |
+| `capture.skip_if_inactive` | `false` | Skip scheduled capture without player activity. |
+| `commands.confirm_delete` | `true` | Ask before deleting or rolling over backups. |
+| `storage.export_path` | `worlds` | Parent folder for exported worlds. |
 | `enabled` | `true` | Enable scheduling and manual capture. |
 | `capture.times` | 12:00, 16:30, 20:30, 23:45 | Daily capture times. |
 | `maintenance.times` | 06:00, 18:30 | Maintenance times; first is full. |

@@ -18,57 +18,35 @@ folder. Copying live files individually can mix repository revisions.
 
 ## Export from a running server
 
-1. Choose an ID from `/backup list` and wait for `capture=idle` and `repository=idle` in `/backup status`.
-2. Run `/backup export <id>`.
-3. Wait for `Repository export complete` in the server log.
-
-The log gives the output path, normally `backups/exports/<id>/`.
-Move any existing export before repeating the command.
+Run `/backup list`, then `/backup export 7` to export backup 7. The command
+prints the destination, normally `worlds/EndKeep-7/`. Repeated exports get a numeric
+suffix. Export never changes the active world.
 
 ## Restore without Endstone
 
-Download `endkeep-offline-<platform>.zip` from the [release](https://github.com/ReallocAll/endkeep/releases)
-that created your backups. Extract it and open a terminal in the folder
-containing `endkeep-offline.py` and the bundled executable.
-
-Requires Python 3.12–3.15 and the same [platform support](../README.md#installation)
-as the plugin. BDS and Endstone are not needed.
-
-Use a copy of your backups. Set the repository path to its `repo/` subfolder.
-Run `list`, then `verify` and wait for `PASS`. Replace `SNAPSHOT_ID` with the
-chosen ID. The output directory must not exist. Omit `--snapshot SNAPSHOT_ID`
-to restore the latest recovery point.
+Extract `endkeep-offline.zip` from the [release](https://github.com/ReallocAll/endkeep/releases)
+and keep `bin/` beside `endkeep.py`. Use Python 3.9 or newer on Windows or Linux x86-64.
+Stop Endstone or work on a separate copy. Run `python endkeep.py` and select
+the backup folder if prompted. Press Enter to select the latest backup, then
+Enter again to restore into a new `restored-<number>` folder. Use L for the
+full list, O to change folders or V to verify compressed backups.
+With Python 3.9 or 3.10, select custom storage folders manually.
 
 ### Linux
 
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-offline.txt
-chmod +x endkeep-replay
+For scripted recovery:
 
-REPO="/srv/backup-copy/repo"
-.venv/bin/python endkeep-offline.py --repo "$REPO" list
-.venv/bin/python endkeep-offline.py --repo "$REPO" verify
-.venv/bin/python endkeep-offline.py --repo "$REPO" restore ./restored-world --snapshot SNAPSHOT_ID
+```sh
+python3 endkeep.py --repo backups/repo list
+python3 endkeep.py --repo backups/repo restore restored-world
 ```
 
 ### Windows (PowerShell)
 
-Use a supported `python` interpreter, or replace it with `py -3.14` if the
-Python launcher is installed.
-
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-offline.txt
-
-$repo = "D:\backup-copy\repo"
-.\.venv\Scripts\python.exe endkeep-offline.py --repo $repo list
-.\.venv\Scripts\python.exe endkeep-offline.py --repo $repo verify
-.\.venv\Scripts\python.exe endkeep-offline.py --repo $repo restore "D:\restored-world" --snapshot SNAPSHOT_ID
+python endkeep.py --repo backups/repo list
+python endkeep.py --repo backups/repo restore restored-world
 ```
-
-After `RESTORED`, [test the world](#resume-backups). If verification fails,
-save the error output and try another copy.
 
 ### Restore profiles
 
@@ -83,36 +61,21 @@ All profiles restore and verify the same logical world data.
 
 ## Pending snapshots
 
-The offline tool reads committed points only. If the server is running,
-try `/backup maintenance` and check `/backup list`.
-
-Otherwise, look for a complete `raw/<id>/` directory containing `snapshot.json`
-and the world folder. Do not use `raw/.incoming/`, which may contain incomplete captures.
-
-1. Install the same EndKeep version on a disposable test server. Start it to
-   create the config, then stop it.
-2. In `plugins/endkeep/config.toml`, set `enabled = false` at the top and
-   `path = "recovery-copy"` under `[storage]`. Use a new, empty backup folder.
-3. Copy the complete directory to `recovery-copy/raw/<id>/` without renaming files.
-4. Start the test server. Wait for an idle repository and `raw_pending=1`.
-   Run `/backup maintenance`; check `failures=0` and the ID in `/backup list`.
-5. Run `/backup verify deep`, wait for `Repository deep verify PASS` and [export](#export-from-a-running-server).
-
-If processing fails, keep the source and logs; try an earlier committed point.
+Complete uncompressed backups appear in the same list and can be restored
+directly. Profiles only affect compressed backups. Keep the whole `raw/`
+directory with `repo/`. Never use incomplete files in `raw/.incoming/`.
 
 ## Resume backups
 
-Test a copy on a separate BDS instance before opening it to players. Check
-expected game state (builds, inventory or scores), not just file integrity.
+Test the exported world on a separate server and check buildings, inventories
+and scores. Stop the live server, put the new folder in `worlds/` if needed,
+then set `level-name` in `server.properties` to its folder name. Keep the
+original world until recovery is confirmed.
 
-1. Stop the live server and move the original world outside `worlds/`.
-   Never merge old and restored files.
-2. Copy the restored world into `worlds/`, matching `level-name` in
-   `server.properties` exactly.
-   - Same world name: keep `storage.path` to continue the history.
-   - New world name: use a new, empty `storage.path`.
-3. Start the server, check the world and [take a new backup](../README.md#quick-start).
-   Confirm it appears in `/backup list`.
+You can continue using the same backup folder after switching worlds.
+For an unrelated world, we recommend moving the old backup folder aside
+while stopped or choosing a fresh `storage.path` to keep histories separate.
+Start the server and [take a new backup](../README.md#quick-start).
 
 ## Offline management
 

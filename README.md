@@ -48,21 +48,21 @@ Requires **Endstone 0.11**, **Python 3.12–3.15** and internet access for depen
 3. Restart Endstone.
 
 See [updating EndKeep](docs/using-endkeep.md#updating-endkeep) for upgrades.
-The offline ZIP files are for [recovery](docs/recovery.md#restore-without-endstone).
+The offline ZIP is for [recovery](docs/recovery.md#restore-without-endstone).
 
 Release packages target x86-64; Linux requires glibc 2.34 or newer.
 
 ## Quick start
 
-Automatic backups are enabled by default. To take a manual backup, use the
-server console or an operator account:
+Backups run automatically. Use `/backup` in game to open the operator menu.
+From the console, try:
 
-1. Run `/backup status`. Check `enabled=True`, `capture=idle`, `repository=idle` and `health=HEALTHY`.
-2. Run `/backup create` and wait for `Snapshot <id> captured` in the log.
-3. Once idle, run `/backup maintenance` and wait for `maintenance complete` with `failures=0`.
-4. Confirm the ID appears in `/backup list`. You can now [export it](docs/recovery.md#export-from-a-running-server).
+1. `backup create Before update` saves a named backup. Manual backups are pinned by default.
+2. `backup list` shows recent backups. An asterisk marks a pinned backup.
+3. `backup export latest` writes a separate world under `worlds/`.
 
-[Scheduled maintenance](docs/using-endkeep.md#automatic-backups) normally handles step 3.
+You can [export](docs/recovery.md#export-from-a-running-server) as soon as capture finishes.
+[Scheduled maintenance](docs/using-endkeep.md#automatic-backups) compresses backups later.
 
 ## Documentation
 

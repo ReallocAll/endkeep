@@ -158,3 +158,12 @@ def test_confirm_busy_preserves_preview_and_retry_is_safe() -> None:
     harness._repository.accepted = True
     harness.on_command(sender, cmd, ["confirm"])
     assert harness._repository.mutations == [("rollover", SNAPSHOT, 7)]
+
+
+def test_direct_delete_of_pinned_backup_without_confirmation() -> None:
+    harness = CommandHarness()
+    harness._runtime_config.confirm_delete = False
+    sender = Sender("admin")
+    assert harness.on_command(sender, SimpleNamespace(name="backup"), ["delete", "1"])
+    assert harness._repository.mutations == [("delete", SNAPSHOT, 7)]
+    assert not harness._pending_mutations

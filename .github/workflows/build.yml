@@ -85,6 +85,7 @@ jobs:
       - name: Standalone offline smoke
         run: |
           .venv/bin/python tests/standalone_fixture.py /tmp/endkeep-fixture
+          python3 -m zipfile -c build/fixture.zip /tmp/endkeep-fixture/repo
           uv venv /tmp/endkeep-offline-smoke --python 3.14
           /tmp/endkeep-offline-smoke/bin/python -m ensurepip --upgrade
           unzip -q dist/endkeep-offline-linux_x86_64.zip -d build/offline-smoke
@@ -116,6 +117,11 @@ jobs:
           /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-rolled
           test -d /tmp/endkeep-rolled/db
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recovery-fixture
+          path: build/fixture.zip
+          retention-days: 1
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -176,3 +182,31 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
+
+  offline:
+    name: Combined offline recovery (${{ matrix.os }})
+    needs: [test, windows-native]
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          merge-multiple: true
+      - uses: astral-sh/setup-uv@v7
+      - name: Recover with standard Python 3.9
+        shell: bash
+        run: |
+          python tools/build_offline.py --combine assets
+          python -m zipfile -e assets/endkeep-offline.zip offline
+          python -m zipfile -e assets/fixture.zip fixture
+          uv venv --python 3.9 recovery
+          PY=recovery/bin/python
+          if [[ "$RUNNER_OS" == Windows ]]; then PY=recovery/Scripts/python.exe; fi
+          "$PY" -IS offline/endkeep.py --repo fixture/repo verify
+          "$PY" -IS offline/endkeep.py --repo fixture/repo restore restored
+          test -f restored/level.dat
+          test -d restored/db
