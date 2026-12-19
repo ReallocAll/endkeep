@@ -6,13 +6,18 @@ import os
 import shutil
 import sys
 import time
-import tomllib
+
+try:
+    import tomllib
+except ImportError:
+    tomllib = None
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ..logical.amulet_reader import iter_visible_state, write_fresh_leveldb
 from ..logical.merge import hash_state
 from ..logical.sidecar import extract_sidecar
+from ..repository.catalog import Catalog, restore_raw
 from ..repository.gc import referenced_object_hashes
 from ..repository.lock import RepositoryLock
 from ..repository.manifest import ManifestStore, RepositoryManifest, SnapshotNode
@@ -50,36 +55,32 @@ def _resolve_node(manifest: RepositoryManifest, snapshot: str | None) -> Snapsho
     raise KeyError(f"snapshot not found: {snapshot}")
 
 
-def _new_progress_bar(
-    *,
-    total: int,
-    desc: str,
-    unit: str,
-    unit_scale: bool = False,
-):
-    try:
-        from tqdm import tqdm
-    except ImportError as exc:
-        raise RuntimeError("tqdm is required for offline progress display; install requirements-offline.txt") from exc
+class _Progress:
+    def __init__(self, total, desc):
+        self.total = total
+        self.desc = desc
+        self.n = 0
+        self.last = 0.0
 
-    return tqdm(
-        total=total,
-        desc=desc,
-        unit=unit,
-        unit_scale=unit_scale,
-        dynamic_ncols=True,
-        mininterval=0.2,
-        file=sys.stderr,
-        leave=True,
-    )
+    def update(self, amount):
+        self.n += amount
+        now = time.monotonic()
+        if self.n >= self.total or (sys.stderr.isatty() and now - self.last >= 0.25):
+            self.last = now
+            percent = min(100, 100 * self.n // max(1, self.total))
+            print(f"{self.desc}: {percent}%", file=sys.stderr, end="\r" if sys.stderr.isatty() else "\n", flush=True)
+
+    def close(self):
+        if sys.stderr.isatty():
+            print(file=sys.stderr)
+
+
+def _new_progress_bar(*, total, desc, unit, unit_scale=False):
+    return _Progress(total, desc)
 
 
 def _progress_write(message: str) -> None:
-    try:
-        from tqdm import tqdm
-    except ImportError as exc:
-        raise RuntimeError("tqdm is required for offline progress display; install requirements-offline.txt") from exc
-    tqdm.write(message, file=sys.stderr)
+    print(message, file=sys.stderr)
 
 
 def _stage(index: int, total: int, message: str) -> None:
@@ -195,8 +196,9 @@ def command_mutation(
         elif operation == "rollover":
             if index == 0:
                 raise ValueError("selected snapshot is already the BASE")
-            removed = tuple(node.snapshot for node in manifest.chain[:index])
-            detail = f"promote {snapshot} to BASE; discard {len(removed)} earlier recovery point(s)"
+            pins = Catalog(repo).pins
+            removed = tuple(node.snapshot for node in manifest.chain[:index] if node.snapshot not in pins)
+            detail = f"keep pinned backups; discard {len(removed)} earlier recovery point(s)"
         else:
             raise ValueError(f"unknown repository mutation: {operation}")
 
@@ -246,32 +248,26 @@ def command_mutation(
     return 0
 
 
-def command_list(repo: Path, *, as_json: bool) -> int:
-    manifests, _objects, _reader = _runtime(repo)
+def _rows(repo):
     with RepositoryLock(repo):
-        manifest = _load_manifest(manifests)
-        rows = [
-            {
-                "snapshot": node.snapshot,
-                "world_name": node.world_name,
-                "type": node.type,
-                "captured_at": node.captured_at,
-                "records": node.records,
-                "value_bytes": node.value_bytes,
-                "state_sha256": node.state_sha256,
-            }
-            for node in manifest.chain
-        ]
+        manifest = ManifestStore(repo).load_current()
+        rows = Catalog(repo).rows(manifest)
+        return manifest.generation if manifest else None, rows
 
+
+def _display(row):
+    pin = "* " if row["pinned"] else ""
+    date = row["captured_at"][:16].replace("T", " ")
+    return f"#{row['number']}  {date}  {row['world_name']}  {pin}{row['name']}".rstrip()
+
+
+def command_list(repo: Path, *, as_json: bool) -> int:
+    generation, rows = _rows(repo)
     if as_json:
-        print(json.dumps({"generation": manifest.generation, "snapshots": rows}, indent=2))
+        print(json.dumps({"generation": generation, "snapshots": rows}, indent=2))
     else:
-        print(f"generation={manifest.generation} snapshots={len(rows)}")
-        for row in rows:
-            print(
-                f"{row['snapshot']} {row['type'].upper()} {row['captured_at']} "
-                f"records={row['records']} state={row['state_sha256'][:16]}"
-            )
+        for row in reversed(rows):
+            print(_display(row), row["snapshot"])
     return 0
 
 
@@ -608,6 +604,8 @@ def command_restore(
             shutil.rmtree(destination, ignore_errors=True)
             raise
 
+    if not show_progress:
+        return 0
     print("RESTORED")
     print(
         f"snapshot={node.snapshot} world={node.world_name} records={node.records} "
@@ -659,7 +657,7 @@ def _fsync_directory(path: Path) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="endkeep-offline.py",
+        prog="endkeep.py",
         description="Offline EndKeep repository verification, restore, and snapshot management tool.",
     )
     parser.add_argument(
@@ -674,9 +672,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Override the bundled native data engine",
     )
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers = parser.add_subparsers(dest="command")
 
-    list_parser = subparsers.add_parser("list", help="List committed recovery points")
+    list_parser = subparsers.add_parser("list", help="List backups")
     list_parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
 
     verify_parser = subparsers.add_parser("verify", help="Deep-verify objects and logical state digests")
@@ -728,7 +726,7 @@ def _default_repository() -> Path:
     """Discover the active repository from the server's EndKeep configuration."""
     server_root = Path.cwd()
     config_path = server_root / "plugins" / "endkeep" / "config.toml"
-    if config_path.is_file():
+    if tomllib is not None and config_path.is_file():
         with config_path.open("rb") as stream:
             config = tomllib.load(stream)
         storage = config.get("storage", {})
@@ -742,6 +740,74 @@ def _default_repository() -> Path:
     return server_root / "backups" / "repo"
 
 
+def _restore_row(repo, row, destination, binary, profile=None, verbose=False, interactive=False):
+    if row["type"] == "raw":
+        with RepositoryLock(repo):
+            restore_raw(repo.parent / "raw" / row["snapshot"], destination)
+    else:
+        command_restore(
+            repo,
+            destination,
+            row["snapshot"],
+            native_binary=binary,
+            profile=profile,
+            verbose=verbose,
+            show_progress=not interactive,
+        )
+    if interactive or row["type"] == "raw":
+        print(f"World restored to {destination}")
+    return 0
+
+
+def _interactive(repo, binary):
+    print("EndKeep Recovery")
+    while True:
+        if not (repo / "HEAD").exists() and not (repo.parent / "raw").exists():
+            choice = "o"
+            print("No backups found.")
+        else:
+            _, rows = _rows(repo)
+            print(f"\n{repo.parent} · {len(rows)} backups")
+            for row in rows[:-6:-1]:
+                print(_display(row))
+            print("[L] List all   [V] Verify compressed backups   [O] Open folder   [Q] Quit")
+            choice = input("Backup ID [latest]: ").strip().lower() or "latest"
+        if choice == "q":
+            return 0
+        if choice == "o":
+            value = input("Backup folder (Enter to exit): ").strip().strip('"')
+            if not value:
+                return 0
+            folder = Path(value).expanduser().resolve()
+            repo = folder if (folder / "HEAD").is_file() else folder / "repo"
+            continue
+        if choice == "v":
+            if (repo / "HEAD").is_file():
+                command_verify(repo, native_binary=binary, show_progress=True)
+            else:
+                print("No compressed backups yet.")
+            continue
+        if choice == "l":
+            command_list(repo, as_json=False)
+            choice = input("Backup ID [latest]: ").strip().lower() or "latest"
+            if choice == "q":
+                return 0
+        try:
+            row = Catalog.resolve(rows, choice)
+        except ValueError as exc:
+            print(exc)
+            continue
+        print("Restore", _display(row))
+        default = Path.cwd() / f"restored-{row['number']}"
+        while True:
+            dest = Path(input(f"Destination [{default}]: ").strip().strip('"') or default).expanduser().resolve()
+            if not dest.exists():
+                break
+            print(f"Directory already exists: {dest}")
+        print("Restoring world...")
+        return _restore_row(repo, row, dest, binary, interactive=True)
+
+
 def main(argv: Sequence[str] | None = None, *, standalone_dir: Path | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -750,6 +816,17 @@ def main(argv: Sequence[str] | None = None, *, standalone_dir: Path | None = Non
     if args.command != "list":
         native_binary = discover_native_binary(args.native_binary, adjacent=standalone_dir)
 
+    if args.command is None:
+        if not sys.stdin.isatty():
+            parser.error("Specify a command when not using a terminal.")
+        if args.repo is None and standalone_dir is not None and not repo.exists():
+            for base in (Path.cwd(), standalone_dir, standalone_dir.parent):
+                candidates = (base / "backups" / "repo", base / "repo")
+                found = next((p for p in candidates if (p / "HEAD").is_file() or (p.parent / "raw").is_dir()), None)
+                if found:
+                    repo = found
+                    break
+        return _interactive(repo, native_binary)
     if args.command in ("delete", "rollover"):
         return command_mutation(repo, args.command, args.snapshot, yes=args.yes, native_binary=native_binary)
     if args.command == "list":
@@ -762,15 +839,8 @@ def main(argv: Sequence[str] | None = None, *, standalone_dir: Path | None = Non
             native_binary=native_binary,
         )
     if args.command == "restore":
-        return command_restore(
-            repo,
-            args.destination.resolve(),
-            args.snapshot,
-            profile=args.profile,
-            verbose=args.verbose,
-            show_progress=True,
-            native_binary=native_binary,
-        )
+        row = Catalog.resolve(_rows(repo)[1], args.snapshot)
+        return _restore_row(repo, row, args.destination.resolve(), native_binary, args.profile, args.verbose)
     parser.error(f"unknown command: {args.command}")
     return 2
 

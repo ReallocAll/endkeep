@@ -81,6 +81,37 @@ def _merge_missing(defaults: Mapping[str, Any], current: MutableMapping[str, Any
     return changed
 
 
+def _add_comments(defaults, current):
+    # Walk TOML items so a line inside a multiline string is never edited.
+    changed = False
+    comments = []
+    for key, item in defaults.body:
+        if key is None:
+            if isinstance(item, tomlkit.items.Comment):
+                comments.append(item.as_string().strip())
+            continue
+        if isinstance(item, tomlkit.items.Table):
+            table = current.item(key.key)
+            if isinstance(table, tomlkit.items.Table):
+                changed |= _add_comments(item.value, table.value)
+        elif comments:
+            previous = []
+            for k, v in current.body:
+                if k is not None:
+                    if k.key == key.key:
+                        break
+                    previous.clear()
+                elif isinstance(v, tomlkit.items.Comment):
+                    previous.append(v.as_string().strip())
+            missing = [c for c in comments if c not in previous]
+            if missing:
+                value = current.item(key.key)
+                value.trivia.indent = "".join(c + "\n" for c in missing) + value.trivia.indent
+                changed = True
+        comments = []
+    return changed
+
+
 def reconcile_config_file(path: Path) -> bool:
     """Add missing packaged defaults without changing user-defined or unknown values."""
 
@@ -88,7 +119,9 @@ def reconcile_config_file(path: Path) -> bool:
     with path.open("r", encoding="utf-8") as stream:
         current = tomlkit.load(stream)
 
-    if not _merge_missing(defaults, current):
+    changed = _merge_missing(defaults, current)
+    EndKeepConfig.from_mapping(current)
+    if not _add_comments(defaults, current) and not changed:
         return False
 
     tmp = path.with_name(f".{path.name}.tmp")
@@ -121,6 +154,8 @@ def reconcile_config_file(path: Path) -> bool:
 @dataclass(frozen=True)
 class CaptureConfig:
     times: tuple[str, ...]
+    pin_manual: bool = True
+    skip_if_inactive: bool = False
 
 
 @dataclass(frozen=True)
@@ -158,6 +193,7 @@ class RetentionConfig:
 class StorageConfig:
     path: Path
     min_free_space_gib: int
+    export_path: Path = Path("worlds")
 
 
 @dataclass(frozen=True)
@@ -181,6 +217,8 @@ class EndKeepConfig:
     storage: StorageConfig
     worker: WorkerConfig
     verify: VerifyConfig
+    language: str = "en_US"
+    confirm_delete: bool = True
 
     @classmethod
     def from_mapping(cls, mapping: Mapping[str, Any]) -> EndKeepConfig:
@@ -218,9 +256,28 @@ class EndKeepConfig:
         if keep_days == 0 and keep_last == 0:
             raise ConfigError("retention.keep_days and retention.keep_last cannot both be zero")
 
+        language = mapping.get("language", "en_US")
+        export_path = storage.get("export_path", "worlds")
+        if not isinstance(language, str) or not language.strip():
+            raise ConfigError("language must be a language file name")
+        if not isinstance(export_path, str) or not export_path.strip():
+            raise ConfigError("storage.export_path must be a path")
+
+        def flag(section, key, default):
+            value = section.get(key, default)
+            if not isinstance(value, bool):
+                raise ConfigError(f"{key} must be a boolean")
+            return value
+
         return cls(
             enabled=enabled,
-            capture=CaptureConfig(_string_list(capture, "times")),
+            language=language,
+            confirm_delete=flag(_section(mapping, "commands") if "commands" in mapping else {}, "confirm_delete", True),
+            capture=CaptureConfig(
+                _string_list(capture, "times"),
+                flag(capture, "pin_manual", True),
+                flag(capture, "skip_if_inactive", False),
+            ),
             maintenance=MaintenanceConfig(_string_list(maintenance, "times")),
             raw=RawConfig(
                 max_pending=_positive_int(raw, "max_pending"),
@@ -237,6 +294,7 @@ class EndKeepConfig:
             ),
             storage=StorageConfig(
                 path=Path(storage_path),
+                export_path=Path(export_path),
                 min_free_space_gib=_positive_int(storage, "min_free_space_gib"),
             ),
             worker=WorkerConfig(

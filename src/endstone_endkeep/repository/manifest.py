@@ -92,9 +92,8 @@ class RepositoryManifest:
         snapshots = [node.snapshot for node in self.chain]
         if len(set(snapshots)) != len(snapshots):
             raise ManifestError("repository chain contains duplicate snapshot IDs")
-        world_names = {node.world_name for node in self.chain}
-        if "" in world_names or len(world_names) != 1:
-            raise ManifestError("repository chain must contain exactly one non-empty world_name")
+        if any(not n.world_name for n in self.chain):
+            raise ManifestError("world_name cannot be empty")
 
         previous_order: tuple[float, str] | None = None
         for node in self.chain:

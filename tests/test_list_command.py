@@ -15,6 +15,9 @@ class ListHarness:
     def __init__(self, count: int) -> None:
         self.snapshots = [
             {
+                "number": i + 1,
+                "name": "",
+                "pinned": False,
                 "snapshot": f"20261006-12{i:02d}00",
                 "type": "base" if i == 0 else "delta",
                 "captured_at": "2026-10-06T12:00:00+08:00",
@@ -23,13 +26,16 @@ class ListHarness:
             }
             for i in range(count)
         ]
-        self._repository = SimpleNamespace(list_snapshots=lambda: {"generation": 7, "snapshots": self.snapshots})
+        self._repository = SimpleNamespace(
+            ready=True, rows=self.snapshots, list_snapshots=lambda: {"generation": 7, "snapshots": self.snapshots}
+        )
 
 
 @pytest.mark.parametrize(
     ("args", "indices"),
     [
-        (["list"], list(range(23))),
+        (["list"], list(range(22, 12, -1))),
+        (["list", "all"], list(range(22, -1, -1))),
         (["list", "1"], list(range(22, 12, -1))),
         (["list", "2"], list(range(12, 2, -1))),
         (["list", "3"], [2, 1, 0]),
@@ -40,12 +46,8 @@ def test_list_pages_preserve_all_snapshots(args: list[str], indices: list[int]) 
     sender = Sender("admin")
     assert harness.on_command(sender, SimpleNamespace(name="backup"), args)
     assert not sender.errors
-    assert sender.messages[0].startswith("EndKeep repository generation 7: 23 snapshot(s)")
-    if len(args) == 2:
-        assert sender.messages[0].endswith(f"(page {args[1]}/3)")
-    else:
-        assert "page" not in sender.messages[0]
-    assert [row.split()[0] for row in sender.messages[1:]] == [harness.snapshots[i]["snapshot"] for i in indices]
+    assert "23 backups" in sender.messages[0]
+    assert [row.split()[0] for row in sender.messages[1:]] == [f"#{i + 1}" for i in indices]
     assert len(harness.snapshots) == 23
 
 
@@ -62,5 +64,5 @@ def test_list_empty_and_extra_arguments() -> None:
     harness = ListHarness(0)
     sender = Sender("admin")
     assert harness.on_command(sender, SimpleNamespace(name="backup"), ["list", "1"])
-    assert sender.messages == ["EndKeep repository is empty."]
+    assert sender.messages == ["No backups found."]
     assert not harness.on_command(sender, SimpleNamespace(name="backup"), ["list", "1", "2"])

@@ -127,7 +127,7 @@ jobs:
             SMOKE=build/wheel-smoke/bin/python
           fi
           uv pip install --python "$SMOKE" --no-deps build/compat-wheel/*.whl
-          uv pip install --python "$SMOKE" -r requirements-offline.txt tomlkit
+          uv pip install --python "$SMOKE" 'zstandard>=0.23,<1' tomlkit
           "$PYTHON" tests/standalone_fixture.py build/controller-smoke --raw-only
           "$SMOKE" tests/packaged_controller_smoke.py build/controller-smoke
           "$PYTHON" tests/standalone_fixture.py build/fixture

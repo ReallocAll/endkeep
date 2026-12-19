@@ -18,14 +18,10 @@ def select_retention(
     *,
     keep_days: int,
     keep_last: int,
+    pinned: set[str] | frozenset[str] = frozenset(),
     now: datetime | None = None,
 ) -> RetentionDecision:
-    """Retain the union of age-based and last-N policies.
-
-    Both policies produce suffixes in chronological chain order, so their union is
-    another suffix and rollover only needs to absorb one chain prefix.
-    """
-
+    """Keep pinned points in addition to the ordinary retention window."""
     if keep_days < 0 or keep_last < 0:
         raise ValueError("retention values cannot be negative")
     if keep_days == 0 and keep_last == 0:
@@ -47,16 +43,11 @@ def select_retention(
                 age_index = index
                 break
 
-    last_index = len(chain)
-    if keep_last > 0:
-        last_index = max(0, len(chain) - keep_last)
-
-    first = min(age_index, last_index)
-    if first >= len(chain):
-        first = len(chain) - 1
-
+    keep = {n.snapshot for n in chain[age_index:]} | pinned | {chain[-1].snapshot}
+    if keep_last:
+        keep.update([n.snapshot for n in chain if n.snapshot not in pinned][-keep_last:])
     return RetentionDecision(
-        first_retained_index=first,
-        removed_snapshots=tuple(node.snapshot for node in chain[:first]),
-        retained_snapshots=tuple(node.snapshot for node in chain[first:]),
+        first_retained_index=next(i for i, n in enumerate(chain) if n.snapshot in keep),
+        removed_snapshots=tuple(n.snapshot for n in chain if n.snapshot not in keep),
+        retained_snapshots=tuple(n.snapshot for n in chain if n.snapshot in keep),
     )

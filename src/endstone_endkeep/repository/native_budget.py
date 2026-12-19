@@ -6,7 +6,10 @@ import os
 import sys
 from pathlib import Path
 
-import zstandard as zstd
+try:
+    import zstandard as zstd
+except ModuleNotFoundError:
+    zstd = None
 
 _MIB = 1024**2
 
@@ -89,7 +92,9 @@ def choose_fanin(paths: list[Path], available: int | None) -> int:
     """Reserve most headroom for database, compressor, parent and variable KV sizes."""
     if not paths:
         return 2
-    if available is None:
+    if zstd is None:
+        limit = 2
+    elif available is None:
         limit = 8
     else:
         largest = _MIB
@@ -117,7 +122,7 @@ def choose_compression_threads(level: int, requested: int, available: int | None
     Reserve 64 MiB for the caller and other pipeline state, then budget
     conservatively for a context and multiple windows per worker.
     """
-    if requested <= 0:
+    if requested <= 0 or zstd is None:
         return 0
     if available is None:
         return min(requested, 1)

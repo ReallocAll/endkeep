@@ -9,6 +9,7 @@ from endstone_endkeep.logical.diff import DiffStats, compose_delta_pair
 from endstone_endkeep.logical.format import iter_delta, write_delta
 from endstone_endkeep.logical.merge import hash_state
 
+from .catalog import Catalog
 from .manifest import ManifestStore, RepositoryManifest
 from .objects import ObjectStore
 from .reader import RepositoryReader
@@ -123,7 +124,22 @@ class SnapshotMutator:
         index = self.reader._index_of(manifest, snapshot)
         if index == 0:
             raise ValueError("selected snapshot is already the BASE; no older recovery points to discard")
-        return self._rollover(manifest, index)
+        pins = Catalog(self.manifests.repo_root).pins
+        remove = {n.snapshot for n in manifest.chain[:index]} - pins
+        if not remove:
+            raise ValueError("All older backups are pinned.")
+        first = next(i for i, n in enumerate(manifest.chain) if n.snapshot not in remove)
+        if first:
+            manifest = self._rollover(manifest, first)
+        return self.remove_gaps(manifest, remove)
+
+    def remove_gaps(self, manifest, remove):
+        # Each verified bridge is committed independently. A cancellation leaves
+        # a valid chain and never removes a retained point.
+        for node in manifest.chain:
+            if node.snapshot in remove:
+                manifest = self.delete(manifest, node.snapshot)
+        return manifest
 
     def _rollover(self, manifest: RepositoryManifest, index: int) -> RepositoryManifest:
         updated, _result = Rollover(

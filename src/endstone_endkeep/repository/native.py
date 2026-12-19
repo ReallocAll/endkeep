@@ -36,7 +36,14 @@ def discover_native_binary(explicit: Path | None = None, *, adjacent: Path | Non
     if override:
         return Path(override).resolve(strict=True)
     if adjacent is not None:
-        return (adjacent / native_executable_name()).resolve(strict=True)
+        path = adjacent / "bin" / native_executable_name()
+        if not path.exists():
+            path = adjacent / native_executable_name()
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing {path.name}. Extract the entire ZIP first.")
+        if os.name == "posix" and not os.access(path, os.X_OK):
+            path.chmod(path.stat().st_mode | 0o100)
+        return path.resolve(strict=True)
     bundled = Path(__file__).resolve().parents[1] / "bin" / native_executable_name()
     return bundled if bundled.is_file() else None
 
@@ -68,6 +75,7 @@ class NativeLogicalizer:
         self.fanin = fanin
         self.cache = cache
         objects.native_inspect = self.inspect_object
+        objects.native_binary = self.binary
 
     def run(self, arguments: list[str], cancel_check: Callable[[], None] | None) -> dict:
         read_fd, write_fd = os.pipe()

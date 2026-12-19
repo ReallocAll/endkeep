@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from .catalog import Catalog
 from .gc import GcResult, collect_orphan_objects
 from .health import RepositoryHealth
 from .latest_cache import LatestStateCache
@@ -76,8 +77,10 @@ class RepositoryService:
         tracker: ProgressTracker | None = None,
         native_binary: Path | None = None,
         cache_latest_state: bool = True,
+        export_path: Path | None = None,
         initializer: Callable[[], None] | None = None,
     ) -> None:
+        self.export_path = export_path
         self.storage_root = storage_root
         self.repo_root = storage_root / "repo"
         self.health = RepositoryHealth(storage_root)
@@ -204,6 +207,25 @@ class RepositoryService:
             self.tracker.update(stage="Validate", detail="checking repository generation", cancelable=True)
             self._checkpoint()
             manifest = self.manifests.load_current()
+            if (
+                operation == "delete"
+                and (self.storage_root / "raw" / snapshot / "snapshot.json").is_file()
+                and not any(n.snapshot == snapshot for n in (manifest.chain if manifest else ()))
+            ):
+                rows = Catalog(self.repo_root).rows(manifest)
+                if (
+                    (manifest.generation if manifest else 0) != expected_generation
+                    or len(rows) < 2
+                    or not any(row["snapshot"] == snapshot for row in rows)
+                ):
+                    raise ValueError("Backup list changed.")
+                self.tracker.update(cancelable=False)
+                raw = self.storage_root / "raw" / snapshot
+                trash = raw.parent / ".incoming" / snapshot
+                trash.parent.mkdir(exist_ok=True)
+                raw.rename(trash)
+                shutil.rmtree(trash)
+                return RepositoryJobResult(kind="mutation", mutation=dict(operation=operation, snapshot=snapshot))
             if manifest is None:
                 raise ValueError("repository is empty")
             if manifest.generation != expected_generation:
@@ -252,7 +274,19 @@ class RepositoryService:
         if exports.is_symlink():
             raise ValueError("export directory must not be a symbolic link")
         export_root = exports.resolve()
-        requested_destination = exports / snapshot
+        if self.export_path is not None:
+            exports = self.export_path
+            exports.mkdir(parents=True, exist_ok=True)
+            export_root = exports.resolve()
+            number = Catalog(self.repo_root).entries[snapshot]["number"]
+            stem = f"EndKeep-{number}"
+            requested_destination = exports / stem
+            i = 1
+            while requested_destination.exists() or requested_destination.is_symlink():
+                i += 1
+                requested_destination = exports / f"{stem}-{i}"
+        else:
+            requested_destination = exports / snapshot
         if requested_destination.is_symlink():
             raise ValueError("export destination must not be a symbolic link")
         destination = requested_destination.resolve()
@@ -260,17 +294,32 @@ class RepositoryService:
             raise ValueError("export destination must remain inside the exports directory")
         # An export must never touch the currently running Bedrock world.
         world_root = (Path.cwd() / "worlds").resolve()
-        if destination == world_root or world_root in destination.parents:
+        if self.export_path is None and (destination == world_root or world_root in destination.parents):
             raise ValueError("export destination is inside active worlds directory")
         if destination.exists():
             raise FileExistsError(f"export already exists: {destination}")
+
+        raw = self.storage_root / "raw" / snapshot
+        disk = export_root if self.export_path is not None else self.storage_root
+        if (raw / "snapshot.json").is_file():
+            from ..staging.metadata import load_raw_snapshot
+            from .catalog import restore_raw
+
+            with RepositoryLock(self.repo_root):
+                if (
+                    shutil.disk_usage(disk).free
+                    < load_raw_snapshot(raw).manifest.total_bytes + self.queue.min_free_bytes
+                ):
+                    raise RuntimeError("Insufficient disk space.")
+                restore_raw(raw, destination, self._checkpoint)
+            return RepositoryJobResult(kind="export", export=dict(snapshot=snapshot, destination=str(destination)))
 
         def preflight(node) -> None:
             # Fresh LevelDB construction may temporarily require extra space for
             # log/SST files and compaction. Deliberately use a conservative bound.
             estimate = 2 * (node.value_bytes + node.records * 128) + 256 * 1024**2
             required = self.queue.min_free_bytes + estimate
-            available = shutil.disk_usage(self.storage_root).free
+            available = shutil.disk_usage(disk).free
             if available < required:
                 raise RuntimeError(
                     f"insufficient free space for export: available={available} required={required} "
@@ -278,7 +327,7 @@ class RepositoryService:
                 )
 
         def space_guard() -> None:
-            available = shutil.disk_usage(self.storage_root).free
+            available = shutil.disk_usage(disk).free
             if available < self.queue.min_free_bytes + 64 * 1024**2:
                 raise RuntimeError("export stopped to protect the configured free-space reserve")
 
@@ -514,6 +563,7 @@ class RepositoryService:
                         manifest,
                         keep_days=self.keep_days,
                         keep_last=self.keep_last,
+                        pinned=Catalog(self.repo_root).pins,
                     )
                     self._checkpoint()
 
@@ -562,6 +612,10 @@ class RepositoryService:
                             cancelable=True,
                         )
                     self._checkpoint()
+
+                    manifest = SnapshotMutator(
+                        self.manifests, self.objects, native=self.logicalizer.native, cancel_check=self._checkpoint
+                    ).remove_gaps(manifest, set(retention.removed_snapshots))
 
                     def gc_progress(current: int, total: int) -> None:
                         self._checkpoint()

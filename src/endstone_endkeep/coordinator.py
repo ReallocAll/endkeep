@@ -249,18 +249,14 @@ class CaptureCoordinator:
             return
         staged = self._staged
         try:
-            final_path = future.result()
+            future.result()
         except Exception as exc:
             self._plugin.logger.error(f"CAPTURE FAILURE: raw durability/publication failed after resume: {exc}")
             self._reset()
             return
 
         if staged is not None:
-            self._plugin.logger.info(
-                f"Snapshot {staged.snapshot_id} captured: files={staged.stage.files} "
-                f"bytes={staged.stage.bytes_copied} hold={self._hold_elapsed:.3f}s "
-                f"stage_copy={staged.stage.elapsed_seconds:.3f}s raw={final_path}"
-            )
+            self.published = staged.snapshot_id
         self._reset()
 
     def _fail_held(self, reason: str) -> None:

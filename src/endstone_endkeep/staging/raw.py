@@ -29,6 +29,7 @@ class RawSnapshotStore:
     def __init__(self, storage_root: Path, source_root: Path) -> None:
         self.storage_root = storage_root
         self.source_root = source_root
+        self.annotation = {}
         self.raw_root = storage_root / "raw"
         self.incoming_root = self.raw_root / ".incoming"
 
@@ -89,6 +90,7 @@ class RawSnapshotStore:
     def publish(self, staged: StagedRawSnapshot) -> Path:
         metadata = {
             "schema": 1,
+            "annotation": self.annotation,
             "id": staged.snapshot_id,
             "captured_at": staged.captured_at,
             "scheduled_for": staged.scheduled_for,

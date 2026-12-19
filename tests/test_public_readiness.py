@@ -18,6 +18,9 @@ def test_backup_list_reports_all_retained_snapshots() -> None:
 
     snapshots = [
         {
+            "number": index + 1,
+            "pinned": False,
+            "name": "",
             "snapshot": f"20261007-{index:06d}",
             "type": "delta",
             "captured_at": "2026-10-07T12:00:00+08:00",
@@ -27,7 +30,7 @@ def test_backup_list_reports_all_retained_snapshots() -> None:
         for index in range(28)
     ]
     sender = Sender()
-    repository = SimpleNamespace(list_snapshots=lambda: {"generation": 28, "snapshots": snapshots})
-    EndKeepPlugin._command_list(SimpleNamespace(_repository=repository), sender)
+    repository = SimpleNamespace(rows=snapshots, list_snapshots=lambda: {"generation": 28, "snapshots": snapshots})
+    EndKeepPlugin._command_list(SimpleNamespace(_repository=repository), sender, "all")
     assert len(sender.messages) == len(snapshots) + 1
-    assert all(row["snapshot"] in "\n".join(sender.messages) for row in snapshots)
+    assert all(f"#{row['number']}" in "\n".join(sender.messages) for row in snapshots)

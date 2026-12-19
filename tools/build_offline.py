@@ -8,6 +8,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 MODULES = (
     "bds/model.py",
+    "repository/catalog.py",
+    "staging/metadata.py",
     "logical/format.py",
     "logical/diff.py",
     "logical/merge.py",
@@ -30,7 +32,7 @@ MODULES = (
     "offline/cli.py",
 )
 
-PACKAGES = ("", "bds", "logical", "repository", "offline")
+PACKAGES = ("", "bds", "staging", "logical", "repository", "offline")
 SOURCE_NAMESPACE = "endstone_endkeep"
 STANDALONE_NAMESPACE = "_endkeep_standalone"
 
@@ -83,10 +85,15 @@ def _run() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(_run())
+    try:
+        raise SystemExit(_run())
+    except (KeyboardInterrupt, EOFError):
+        raise SystemExit("Cancelled.")
+    except Exception as exc:
+        raise SystemExit(str(exc)) from None
 '''
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(script, encoding="utf-8")
+    output.write_bytes(script.encode("utf-8"))
     output.chmod(0o755)
 
 
@@ -98,21 +105,47 @@ def bundle_offline(script: Path, native_bundle: Path) -> Path:
     if not binary.is_file() or len(licenses) != 7:
         raise ValueError("incomplete native bundle")
     archive = script.parent / f"endkeep-offline-{platform}.zip"
-    requirements = Path(__file__).resolve().parents[1] / "requirements-offline.txt"
+
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as output:
-        output.write(script, "endkeep-offline.py")
-        output.write(requirements, "requirements-offline.txt")
-        output.write(binary, name)
+        output.write(script, "endkeep.py")
+        output.write(binary, f"bin/{name}")
         for notice in licenses:
-            output.write(notice, f"licenses/{notice.name}")
+            output.write(notice, f"licenses/{platform}/{notice.name}")
     return archive
+
+
+def combine(folder: Path):
+    parts = sorted(folder.glob("endkeep-offline-*.zip"))
+    if len(parts) != 2:
+        raise ValueError("Expected Linux and Windows archives")
+    combined = folder / "endkeep-offline.zip"
+    script = None
+    with ZipFile(combined, "w", compression=ZIP_DEFLATED) as out:
+        for part in parts:
+            with ZipFile(part) as z:
+                payload = z.read("endkeep.py")
+                if script is None:
+                    script = payload
+                    out.writestr("endkeep.py", payload)
+                elif payload != script:
+                    raise ValueError("Offline scripts differ")
+                for info in z.infolist():
+                    if info.filename != "endkeep.py":
+                        out.writestr(info, z.read(info))
+        if not {"bin/endkeep-replay", "bin/endkeep-replay.exe"} <= set(out.namelist()):
+            raise ValueError("Missing engine")
+    return combined
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=Path("dist/endkeep-offline.py"))
     parser.add_argument("--native-bundle", type=Path)
+    parser.add_argument("--combine", type=Path)
     args = parser.parse_args()
+    if args.combine:
+        print(combine(args.combine))
+        return 0
     build(args.output)
     print(args.output)
     if args.native_bundle:

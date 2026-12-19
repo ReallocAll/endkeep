@@ -1,38 +1,57 @@
+# Enable scheduled tasks and manual backups.
 enabled = true
 
+# Console and fallback language. Use a file name from languages/ without .toml.
+language = "en_US"
+
 [capture]
-times = [
-    "12:00",
-    "16:30",
-    "20:30",
-    "23:45",
-]
+# Daily backup times in server-local time (HH:MM).
+times = ["12:00", "16:30", "20:30", "23:45"]
+# Exclude manual backups from automatic cleanup until unpinned.
+pin_manual = true
+# Skip scheduled backups if no players were active since the last backup.
+skip_if_inactive = false
 
 [maintenance]
-times = [
-    "06:00",
-    "18:30",
-]
+# Compress backups at these times. The first entry also runs cleanup and verification.
+times = ["06:00", "18:30"]
 
 [raw]
+# Compress the oldest backups before capturing more when either limit is reached.
 max_pending = 18
+# Maximum age of uncompressed backups in days.
 max_age_days = 3
 
 [logical]
+# Zstandard level (-7 to 22). Higher levels use more CPU.
 compression_level = 6
+# Maximum compression threads.
 compression_threads = 4
+# Speed up processing using about one extra world's worth of disk space.
 cache_latest_state = true
 
 [retention]
+# Keep backups matching either rule. Set one rule to 0 to disable it.
 keep_days = 7
+# Number of recent backups to keep in addition to pinned backups.
 keep_last = 28
 
 [storage]
+# Absolute or relative to the server folder. Changing this does not move backups.
 path = "backups"
+# Export each world into a new folder here.
+export_path = "worlds"
+# Minimum free disk space to reserve in GiB.
 min_free_space_gib = 5
 
+[commands]
+# Set to false to run delete and rollover immediately.
+confirm_delete = true
+
 [worker]
+# Maintenance priority: conservative, background, balanced or throughput.
 priority = "background"
 
 [verify]
+# normal checks structure and sizes. deep also checks contents and takes longer.
 mode = "normal"

@@ -14,8 +14,8 @@ from .reader import RepositoryReader
 if TYPE_CHECKING:
     from .native import NativeLogicalizer
 
-type ObjectProgressCallback = Callable[[SnapshotNode, str, ObjectMetadata, int, int], None]
-type StateProgressCallback = Callable[[SnapshotNode, int, int], None]
+ObjectProgressCallback = Callable[[SnapshotNode, str, ObjectMetadata, int, int], None]
+StateProgressCallback = Callable[[SnapshotNode, int, int], None]
 
 
 class VerificationError(RuntimeError):

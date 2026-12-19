@@ -68,7 +68,7 @@ jobs:
           uv venv /tmp/endkeep-wheel-smoke --python 3.14
           /tmp/endkeep-wheel-smoke/bin/python -m ensurepip --upgrade
           /tmp/endkeep-wheel-smoke/bin/python -m pip install --no-deps dist/*.whl
-          /tmp/endkeep-wheel-smoke/bin/python -m pip install -r requirements-offline.txt tomlkit
+          /tmp/endkeep-wheel-smoke/bin/python -m pip install 'zstandard>=0.23,<1' tomlkit
           .venv/bin/python tests/standalone_fixture.py build/controller-smoke --raw-only
           /tmp/endkeep-wheel-smoke/bin/python tests/packaged_controller_smoke.py build/controller-smoke
           /tmp/endkeep-wheel-smoke/bin/python - <<'PY'
@@ -87,16 +87,15 @@ jobs:
           .venv/bin/python tests/standalone_fixture.py /tmp/endkeep-fixture
           uv venv /tmp/endkeep-offline-smoke --python 3.14
           /tmp/endkeep-offline-smoke/bin/python -m ensurepip --upgrade
-          /tmp/endkeep-offline-smoke/bin/python -m pip install -r requirements-offline.txt
           unzip -q dist/endkeep-offline-linux_x86_64.zip -d build/offline-smoke
-          test -x build/offline-smoke/endkeep-replay
+          test -x build/offline-smoke/bin/endkeep-replay
           /tmp/endkeep-offline-smoke/bin/python -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --help
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo list
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify 2>/tmp/endkeep-verify-progress.log
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --help
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo list
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify 2>/tmp/endkeep-verify-progress.log
           grep -q "Verifying objects:" /tmp/endkeep-verify-progress.log
           grep -q "100%" /tmp/endkeep-verify-progress.log
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-restored
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-restored
           /tmp/endkeep-wheel-smoke/bin/python -m endstone_endkeep.offline.cli --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-wheel-restored --profile compact
           test -f /tmp/endkeep-restored/level.dat
           test -d /tmp/endkeep-restored/db
@@ -110,11 +109,11 @@ jobs:
               storage / "raw" / "20261006-200000"
           )
           PY
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo delete 20261006-163000 --yes
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo rollover 20261006-200000 --yes
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo verify
-          /tmp/endkeep-offline-smoke/bin/python build/offline-smoke/endkeep-offline.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-rolled
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo delete 20261006-163000 --yes
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo rollover 20261006-200000 --yes
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify
+          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-rolled
           test -d /tmp/endkeep-rolled/db
 
       - name: Upload artifacts
@@ -160,13 +159,13 @@ jobs:
           .venv/Scripts/python.exe tests/standalone_fixture.py build/fixture
           uv venv build/wheel-smoke --python 3.14
           uv pip install --python build/wheel-smoke/Scripts/python.exe --no-deps dist/*.whl
-          uv pip install --python build/wheel-smoke/Scripts/python.exe -r requirements-offline.txt tomlkit
+          uv pip install --python build/wheel-smoke/Scripts/python.exe 'zstandard>=0.23,<1' tomlkit
           build/wheel-smoke/Scripts/python.exe -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
           .venv/Scripts/python.exe tests/standalone_fixture.py build/controller-smoke --raw-only
           build/wheel-smoke/Scripts/python.exe tests/packaged_controller_smoke.py build/controller-smoke
           build/wheel-smoke/Scripts/python.exe -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored --profile fast
           build/wheel-smoke/Scripts/python.exe -m zipfile -e dist/endkeep-offline-win_amd64.zip build/offline-smoke
-          build/wheel-smoke/Scripts/python.exe build/offline-smoke/endkeep-offline.py --repo build/fixture/repo restore build/offline-restored --profile compact
+          build/wheel-smoke/Scripts/python.exe -IS build/offline-smoke/endkeep.py --repo build/fixture/repo restore build/offline-restored --profile compact
           (cd dist; sha256sum *.whl *.zip > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:

@@ -13,6 +13,7 @@ from endstone_endkeep.logical.sidecar import SidecarStats, write_sidecar
 from endstone_endkeep.staging.clone import clone_world, remove_processing_clone
 from endstone_endkeep.staging.metadata import RawSnapshotMetadata, load_raw_snapshot
 
+from .catalog import Catalog
 from .latest_cache import LatestStateCache
 from .manifest import ManifestStore, RepositoryManifest, SnapshotNode, snapshot_order_key
 from .native import NativeLogicalizer
@@ -91,6 +92,7 @@ class Logicalizer:
         started = time.monotonic()
         raw = load_raw_snapshot(raw_path)
         current_manifest = self.manifests.load_current()
+        Catalog(self.manifests.repo_root).rows(current_manifest, persist=True)
         self._checkpoint(cancel_check)
 
         if current_manifest is not None:
@@ -132,11 +134,6 @@ class Logicalizer:
                 )
                 new_chain = (node,)
             else:
-                if current_manifest.chain[0].world_name != raw.manifest.world_name:
-                    raise ValueError(
-                        f"raw snapshot world {raw.manifest.world_name!r} does not match repository "
-                        f"world {current_manifest.chain[0].world_name!r}"
-                    )
                 if any(existing.snapshot == raw.snapshot_id for existing in current_manifest.chain):
                     raise ValueError(f"snapshot already committed: {raw.snapshot_id}")
                 node, diff_counts = self._create_delta(

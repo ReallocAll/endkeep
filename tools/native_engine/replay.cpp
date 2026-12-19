@@ -18,6 +18,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <fcntl.h>
+#include <io.h>
 #else
 #include <unistd.h>
 #include <cerrno>
@@ -86,6 +88,19 @@ public:
     explicit Input(const std::filesystem::path& path, StateHash* compressed_hash = nullptr)
         : file_(path, std::ios::binary), compressed_hash_(compressed_hash) {
         require(file_.is_open() && ctx_, "cannot open compressed input");
+    }
+
+    void unpack() {
+#ifdef _WIN32
+        require(_setmode(_fileno(stdout), _O_BINARY) != -1, "cannot set binary mode");
+#endif
+        while (fill()) {
+            std::cout.write(output_.data() + pos_, static_cast<std::streamsize>(end_ - pos_));
+            require(std::cout.good(), "unpack write failed");
+            pos_ = end_;
+        }
+        std::cout.flush();
+        require(std::cout.good(), "unpack flush failed");
     }
 
     std::uint64_t hash_remaining(StateHash& hash) {
@@ -736,6 +751,10 @@ int run_main(int argc, char** argv) {
             }).detach();
             --argc;
             ++argv;
+        }
+        if (argc == 3 && std::string_view(argv[1]) == "--unpack") {
+            Input(path_arg(argv[2])).unpack();
+            return 0;
         }
         if (argc == 3 && std::string_view(argv[1]) == "--inspect-object") {
             inspect_object(path_arg(argv[2]));

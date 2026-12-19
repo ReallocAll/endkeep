@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import dataclass
+from datetime import datetime
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any, override
 
@@ -11,10 +13,13 @@ from endstone.plugin import Plugin
 
 from .config import ConfigError, EndKeepConfig, reconcile_config_file
 from .coordinator import CaptureCoordinator
+from .messages import Messages, tr
+from .repository.catalog import Catalog
 from .repository.controller import RepositoryController
 from .repository.native import RESTORE_PROFILES, discover_native_binary
 from .scheduler import EndKeepScheduler, ScheduleEvent, SchedulerState
 from .staging.raw import RawSnapshotStore
+from .ui import details, label, line, menu, summary
 
 
 @dataclass(frozen=True)
@@ -22,6 +27,7 @@ class PendingMutation:
     operation: str
     snapshot: str
     generation: int
+    revision: int = 0
 
 
 class EndKeepPlugin(Plugin):
@@ -34,13 +40,16 @@ class EndKeepPlugin(Plugin):
         "backup": {
             "description": "Manage EndKeep backups",
             "usages": [
-                "/backup (status|create|cancel|reload|confirm)<action: EndKeepBackupAction>",
-                "/backup (list)<action: EndKeepListAction> [page: int]",
+                "/backup",
+                "/backup (status|stats|help|gui|prune|renumber|cancel|reload|confirm)<action: EndKeepBackupAction>",
+                "/backup (create)<action: EndKeepCreate> [name: message]",
+                "/backup (list)<action: EndKeepListAction> [filter: message]",
+                "/backup (find)<action: EndKeepFind> <time: message>",
+                "/backup (rename)<action: EndKeepRename> <snapshotAndName: message>",
                 "/backup (verify)<action: EndKeepVerifyAction> (deep)[mode: EndKeepVerifyMode]",
                 "/backup (maintenance)<action: EndKeepMaintenanceAction> (full)[mode: EndKeepMaintenanceMode]",
-                "/backup (delete|rollover)<action: EndKeepMutationAction> <snapshot: str>",
-                "/backup (export)<action: EndKeepExportAction> <snapshot: str> "
-                "(fast|balanced|compact)[profile: EndKeepRestoreProfile]",
+                "/backup (delete|rollover|pin|unpin|info)<action: EndKeepMutationAction> <snapshot: message>",
+                "/backup (export)<action: EndKeepExportAction> <snapshotAndProfile: message>",
             ],
             "permissions": ["endkeep.admin"],
         }
@@ -65,6 +74,10 @@ class EndKeepPlugin(Plugin):
         self._pending_capture_scheduled_for: str | None = None
         self._pending_capture_required_bytes = 0
         self._pending_mutations: dict[str, PendingMutation] = {}
+        self._active = True
+        self._recipient = None
+        self._mutation_label = ""
+        self._capture_sender = None
         self._metrics: Metrics | None = None
 
     @override
@@ -109,34 +122,111 @@ class EndKeepPlugin(Plugin):
 
     @override
     def on_command(self, sender: CommandSender, command: Command, args: list[str]) -> bool:
-        if command.name != "backup" or not args:
+        if command.name != "backup":
             return False
+        return EndKeepPlugin.dispatch_backup(self, sender, args)
 
-        action = args[0]
+    def create_backup(self, sender, name, pinned):
+        if self._request_capture(scheduled_for=None):
+            self._raw_store.annotation = dict(name=name.strip(), manual=True, creator=sender.name, pinned=pinned)
+            self._capture_sender = sender
+            sender.send_message(tr(self, sender, "start"))
+        else:
+            sender.send_error_message(tr(self, sender, "busy"))
+
+    def dispatch_backup(self, sender, args):
+        def t(key, **kw):
+            return tr(self, sender, key, **kw)
+
+        action = args[0] if args else ("gui" if hasattr(sender, "send_form") else "overview")
+        repo = self._repository
+        if action == "help":
+            sender.send_message(t("help"))
+            return True
+        if action == "reload":
+            self._command_reload(sender)
+            return True
+        if action == "confirm":
+            if len(args) != 1:
+                return False
+            self._command_confirm(sender)
+            return True
+        if repo is None or not repo.ready:
+            sender.send_error_message(t("busy"))
+            return True
+        if action == "gui":
+            if hasattr(sender, "send_form"):
+                menu(self, sender)
+            else:
+                sender.send_error_message(t("guiOnly"))
+            return True
+        if action == "overview":
+            sender.send_message(
+                f"EndKeep {version('endstone-endkeep')} · " + summary(self, sender) + "\n" + t("overview")
+            )
+            return True
+        if action == "stats":
+            if self._pending_capture or self._capture.busy or not repo.stats():
+                sender.send_error_message(t("busy"))
+            else:
+                self._recipient = sender
+            return True
         if action == "status":
             self._send_status(sender)
             return True
         if action == "create":
-            if self._request_capture(scheduled_for=None):
-                sender.send_message("EndKeep snapshot capture accepted.")
-            else:
-                sender.send_error_message("EndKeep is busy or disabled.")
+            self.create_backup(sender, " ".join(args[1:]), self._runtime_config.capture.pin_manual)
             return True
+        if action in ("list", "rename", "info", "pin", "unpin", "delete", "rollover"):
+            args = [action, *" ".join(args[1:]).split(maxsplit=1)]
         if action == "list":
-            if len(args) > 2:
+            if len(args) > 3 or len(args) == 3 and args[1].lstrip("-").isdigit():
                 return False
-            page = None
-            if len(args) == 2:
-                try:
-                    page = int(args[1])
-                except ValueError:
-                    sender.send_error_message("Page must be a positive integer.")
-                    return True
-                if page < 1:
-                    sender.send_error_message("Page must be a positive integer.")
-                    return True
-            self._command_list(sender, page=page)
+            self._command_list(sender, *args[1:])
             return True
+        if action == "export":
+            args = ["export", *" ".join(args[1:]).split()]
+        if action == "find" and len(args) > 1:
+            try:
+                target = datetime.fromisoformat(" ".join(args[1:])).astimezone()
+            except ValueError:
+                sender.send_error_message(t("date"))
+                return True
+            match = next(
+                (r for r in reversed(repo.rows) if datetime.fromisoformat(r["captured_at"]).astimezone() <= target),
+                None,
+            )
+            sender.send_message(line(match) if match else t("empty"))
+            return True
+        if action == "prune":
+            sender.send_message(t("prune", count=repo.prune_count()))
+            return True
+        if action == "renumber":
+            self._command_mutation(sender, "renumber", "all")
+            return True
+        if action in ("delete", "rollover", "info", "export", "rename", "pin", "unpin"):
+            if (
+                len(args) < 2
+                or (action == "rename" and len(args) != 3)
+                or (action not in ("export", "rename") and len(args) != 2)
+            ):
+                return False
+            try:
+                row = Catalog.resolve(repo.rows, args[1])
+            except ValueError:
+                sender.send_error_message(t("missing", id=args[1]))
+                return True
+            args = [action, row["snapshot"], *args[2:]]
+            if action == "info":
+                sender.send_message(details(self, sender, row))
+                return True
+            if action in ("rename", "pin", "unpin"):
+                if self._capture.busy or self._pending_capture or not repo.edit(action, args[1], " ".join(args[2:])):
+                    sender.send_error_message(t("busy"))
+                else:
+                    self._mutation_label = f"#{row['number']}"
+                    self._recipient = sender
+                return True
         if action == "maintenance":
             full = len(args) == 2 and args[1] == "full"
             if len(args) > 2 or (len(args) == 2 and not full):
@@ -154,11 +244,6 @@ class EndKeepPlugin(Plugin):
                 return False
             self._command_mutation(sender, action, args[1])
             return True
-        if action == "confirm":
-            if len(args) != 1:
-                return False
-            self._command_confirm(sender)
-            return True
         if action == "export":
             if len(args) not in (2, 3) or (len(args) == 3 and args[2] not in RESTORE_PROFILES):
                 return False
@@ -166,9 +251,6 @@ class EndKeepPlugin(Plugin):
             return True
         if action == "cancel":
             self._command_cancel(sender)
-            return True
-        if action == "reload":
-            self._command_reload(sender)
             return True
         return False
 
@@ -181,6 +263,7 @@ class EndKeepPlugin(Plugin):
 
     def _configure_runtime(self, runtime_config: EndKeepConfig | None = None) -> None:
         config = runtime_config or EndKeepConfig.from_mapping(self.config)
+        self.messages = Messages(Path(self.data_folder) / "languages", config.language, self.logger.warning)
         storage_root = config.storage.path
         if not storage_root.is_absolute():
             storage_root = Path.cwd() / storage_root
@@ -191,6 +274,7 @@ class EndKeepPlugin(Plugin):
         if binary is None:
             raise RuntimeError("EndKeep native engine is missing; install the platform wheel")
         settings = {
+            "export_path": config.storage.export_path.absolute(),
             "compression_level": config.logical.compression_level,
             "compression_threads": config.logical.compression_threads,
             "cache_latest_state": config.logical.cache_latest_state,
@@ -209,6 +293,7 @@ class EndKeepPlugin(Plugin):
 
         source_root = (Path.cwd() / "worlds").resolve()
         raw_store = RawSnapshotStore(storage_root, source_root)
+        self._raw_store = raw_store
         capture = CaptureCoordinator(
             self,
             raw_store,
@@ -251,6 +336,8 @@ class EndKeepPlugin(Plugin):
 
     def _tick(self) -> None:
         capture, repository = self._capture, self._repository
+        if self._runtime_config and self._runtime_config.capture.skip_if_inactive and self.server.online_players:
+            self._active = True
         if capture is not None:
             was_busy = capture.busy
             capture.pump()
@@ -287,7 +374,12 @@ class EndKeepPlugin(Plugin):
 
     def _dispatch_schedule_event(self, event: ScheduleEvent) -> bool:
         if event.kind == "capture":
+            if self._runtime_config.capture.skip_if_inactive and not self._active and self._repository.rows:
+                return True
             accepted = self._request_capture(scheduled_for=event.configured_time)
+            if accepted:
+                self._raw_store.annotation = dict(manual=False, pinned=False, name="", creator="")
+                self._capture_sender = None
             if not accepted:
                 self.logger.error(f"CAPTURE FAILURE: scheduled capture {event.configured_time} could not be accepted")
             return accepted
@@ -370,19 +462,36 @@ class EndKeepPlugin(Plugin):
 
         kind = result.get("kind")
         if kind == "startup":
-            recovery = result.get("startup") or {}
-            self.logger.info(
-                f"Startup recovery: pending_raw={len(recovery.get('pending_raw', ()))} "
-                f"committed_raw_removed={recovery.get('removed_committed_raw', 0)} "
-                f"recovered_head={recovery.get('recovered_head')}"
-            )
             repository = self._repository
             if repository is not None and repository.health.failed:
                 self.logger.critical(f"REPOSITORY FAILED: {repository.health.reason}; run /backup verify deep")
             return
 
+        if kind == "refresh":
+            snapshot = getattr(self._capture, "published", None)
+            if snapshot:
+                self._capture.published = None
+                self._active = False
+                row = Catalog.resolve(self._repository.rows, snapshot)
+                self._notify(self._capture_sender, "created", id=label(row) + (" *" if row["pinned"] else ""))
+                self._capture_sender = None
+            return
+        if kind == "stats":
+            data = result["mutation"]
+
+            def size(n):
+                for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+                    if n < 1024 or unit == "TiB":
+                        return f"{n:.1f} {unit}" if n else "0 B"
+                    n /= 1024
+
+            self._notify(self._recipient, "statsLine", **{k: size(v) for k, v in data.items()})
+            self._notify(self._recipient, "total", total=size(sum(data.values())), path=self._storage_root)
+            self._recipient = None
+            return
         if kind == "error":
-            self.logger.error(f"REPOSITORY FAILURE: repository job failed: {result.get('error', 'unknown error')}")
+            self._notify(self._recipient or self._capture_sender, "failed", error=result.get("error", ""))
+            self._recipient = self._capture_sender = None
             self._clear_pending_capture()
             return
 
@@ -429,64 +538,28 @@ class EndKeepPlugin(Plugin):
             return
 
         if kind == "mutation":
-            summary = result.get("mutation")
-            if isinstance(summary, dict):
-                self.logger.info(
-                    f"Repository {summary.get('operation')} committed: snapshot={summary.get('snapshot')} "
-                    f"generation={summary.get('generation')} remaining={summary.get('remaining')} "
-                    f"base={summary.get('base')}"
-                )
-            return
-
+            action = result["mutation"]["operation"]
+            key = {"rename": "renamed", "delete": "deleted"}.get(action, action + "Done")
+            self._notify(self._recipient, key, id=self._mutation_label, count=len(self._repository.rows))
+            self._recipient = None
         if kind == "export":
-            summary = result.get("export")
-            if isinstance(summary, dict):
-                self.logger.info(
-                    f"Repository export complete: snapshot={summary.get('snapshot')} "
-                    f"destination={summary.get('destination')}"
-                )
-            return
-
+            self._notify(self._recipient, "exported", path=result["export"]["destination"])
+            self._recipient = None
         if kind == "verify":
-            report = result.get("verify")
-            if isinstance(report, dict):
-                mode = "deep" if report.get("deep") else "normal"
-                self.logger.info(
-                    f"Repository {mode} verify PASS: generation={report.get('generation')} "
-                    f"snapshots={report.get('snapshots')} objects={report.get('referenced_objects')} "
-                    f"orphans={report.get('orphan_objects')}"
-                )
+            self._notify(self._recipient, "verified", count=result["verify"]["snapshots"])
+            self._recipient = None
 
-    def _log_maintenance(self, result: dict[str, Any]) -> None:
-        committed = list(result.get("committed") or ())
-        failures = list(result.get("failures") or ())
-        mode = result.get("mode", "UNKNOWN")
-        self.logger.info(f"{mode} maintenance complete: committed={len(committed)} failures={len(failures)}")
-        for item in committed:
-            self.logger.info(
-                f"Logicalized {item['snapshot_id']}: type={item['node_type']} records={item['records']} "
-                f"changed={item['changed']} inserted={item['inserted']} deleted={item['deleted']} "
-                f"logical_bytes={item['logical_bytes']} compressed_bytes={item['compressed_bytes']} "
-                f"elapsed={item['elapsed_seconds']:.3f}s"
-            )
-        for failure in failures:
-            self.logger.error(f"LOGICALIZATION FAILURE: snapshot={failure.get('snapshot_id')}: {failure.get('error')}")
-        rollover = result.get("rollover")
-        if isinstance(rollover, dict):
-            self.logger.info(
-                f"Retention rollover: new_base={rollover.get('new_base_snapshot')} "
-                f"absorbed={len(rollover.get('absorbed_snapshots') or ())}"
-            )
-        gc = result.get("gc")
-        if isinstance(gc, dict):
-            self.logger.info(f"GC: removed_objects={gc.get('removed_objects')} removed_bytes={gc.get('removed_bytes')}")
-        verify = result.get("verify")
-        if isinstance(verify, dict):
-            self.logger.info(
-                f"{'Deep' if verify.get('deep') else 'Structural'} verify: "
-                f"generation={verify.get('generation')} "
-                f"snapshots={verify.get('snapshots')} orphans={verify.get('orphan_objects')}"
-            )
+    def _notify(self, sender, key, **values):
+        log = self.logger.error if key == "failed" else self.logger.info
+        log(tr(self, None, key, **values))
+        if sender is not None and hasattr(sender, "send_form") and sender in self.server.online_players:
+            sender.send_message(tr(self, sender, key, **values))
+
+    def _log_maintenance(self, result):
+        self._notify(self._recipient, "organized", count=len(result.get("committed") or ()))
+        for failure in result.get("failures") or ():
+            self._notify(self._recipient, "failed", error=failure["error"])
+        self._recipient = None
 
     def _clear_pending_capture(self) -> None:
         self._pending_capture = False
@@ -498,43 +571,22 @@ class EndKeepPlugin(Plugin):
         capture = self._capture
         repository = self._repository
         if config is None or capture is None or repository is None or self._storage_root is None:
-            sender.send_error_message("EndKeep is not configured.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
 
-        capture_status = capture.status()
-        status = repository.status
-        repo = status.get("repository", {})
-        health = status.get("health", {})
-        job = status.get("job", {})
-        pending = self._clock.pending_maintenance if self._clock is not None else None
-
+        sender.send_message(summary(self, sender))
+        pending = sum(r["type"] == "raw" for r in repository.rows)
+        if pending:
+            sender.send_message(tr(self, sender, "pending", count=pending))
         sender.send_message(
-            f"EndKeep: enabled={config.enabled} capture={capture_status.state} held={capture_status.held} "
-            f"repository={self._repository_label(job)} health={health.get('status', 'UNKNOWN')} "
-            f"raw_pending={repo.get('raw_pending')} "
-            f"generation={repo.get('generation')} snapshots={repo.get('snapshots')} storage={self._storage_root}"
+            tr(self, sender, "free", size=f"{shutil.disk_usage(self._storage_root).free / 1024**3:.2f}")
         )
-
-        if health.get("status") == "FAILED":
-            sender.send_error_message(f"REPOSITORY FAILED: {health.get('reason')}")
-
-        stages = tuple(job.get("stages") or ())
-        state = job.get("state")
-        if state in ("running", "cancel_requested") and stages:
-            stage_index = int(job.get("stage_index", 0))
-            rendered = [f"[{stage}]" if index == stage_index else str(stage) for index, stage in enumerate(stages)]
-            sender.send_message("  ".join(rendered))
-            sender.send_message(self._format_progress(job))
-
-        if pending is not None:
-            if pending.request_id is not None and pending.request_id == repository.current_request_id:
-                sender.send_message(f"Schedule: {pending.maintenance_mode} maintenance (accepted)")
-            else:
-                sender.send_message(f"Next: {pending.maintenance_mode} maintenance (queued)")
-
-        sender.send_message(
-            f"Engine: native subprocess, priority={repository.priority} full_verify={config.verify.mode}"
-        )
+        if repository.health.failed:
+            sender.send_error_message(tr(self, sender, "failed", error=repository.health.reason))
+        if capture.busy:
+            sender.send_message(tr(self, sender, "start"))
+        if repository.busy:
+            sender.send_message(self._format_progress(repository.status["job"]))
 
     @staticmethod
     def _repository_label(job: dict[str, Any]) -> str:
@@ -603,78 +655,75 @@ class EndKeepPlugin(Plugin):
             return f"{hours:02d}:{minutes:02d}:{secs:02d}"
         return f"{minutes:02d}:{secs:02d}"
 
-    def _command_list(self, sender: CommandSender, *, page: int | None = None) -> None:
-        repository = self._repository
-        if repository is None:
-            sender.send_error_message("EndKeep repository service is unavailable.")
-            return
-        try:
-            info = repository.list_snapshots()
-        except Exception as exc:
-            sender.send_error_message(f"REPOSITORY FAILURE: {exc}")
-            return
-
-        snapshots = list(info.get("snapshots") or ())
-        if not snapshots:
-            sender.send_message("EndKeep repository is empty.")
-            return
-        header = f"EndKeep repository generation {info.get('generation')}: {len(snapshots)} snapshot(s)"
-        if page is not None:
-            page_size = 10
-            total_pages = (len(snapshots) + page_size - 1) // page_size
-            if page > total_pages:
-                sender.send_error_message(f"Page {page} is out of range (1-{total_pages}).")
+    def _command_list(self, sender, selector="1", page="1"):
+        rows = self._repository.rows
+        if selector in ("manual", "pinned"):
+            rows = [r for r in rows if r[selector]]
+        elif selector == "all":
+            page = "1"
+        elif selector.lstrip("-").isdigit():
+            page = selector
+        else:
+            try:
+                date = datetime.strptime(selector, "%Y-%m-%d").date()
+            except ValueError:
+                sender.send_error_message(tr(self, sender, "date"))
                 return
-            start = (page - 1) * page_size
-            snapshots = list(reversed(snapshots))[start : start + page_size]
-            header += f" (page {page}/{total_pages})"
-        sender.send_message(header)
-        for node in snapshots:
-            sender.send_message(
-                f"{node['snapshot']} {str(node['type']).upper()} {node['captured_at']} "
-                f"records={node['records']} state={str(node['state_sha256'])[:12]}"
-            )
+            rows = [r for r in rows if datetime.fromisoformat(r["captured_at"]).astimezone().date() == date]
+        if not rows:
+            sender.send_message(tr(self, sender, "empty"))
+            return
+        size = len(rows) if selector == "all" else 10
+        pages = (len(rows) + size - 1) // size
+        if not page.isdecimal() or len(page) > 9 or not 1 <= int(page) <= pages:
+            sender.send_error_message(tr(self, sender, "page", pages=pages))
+            return
+        start = (int(page) - 1) * size
+        sender.send_message(tr(self, sender, "list", count=len(rows), page=page, pages=pages))
+        for row in rows[::-1][start : start + size]:
+            sender.send_message(line(row))
 
     def _command_maintenance(self, sender: CommandSender, *, full: bool) -> None:
         repository = self._repository
         capture = self._capture
         if repository is None or capture is None:
-            sender.send_error_message("EndKeep repository service is unavailable.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
         if capture.busy or self._pending_capture:
-            sender.send_error_message("Cannot start maintenance while capture is active or pending.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
         mode = "FULL" if full else "LOGIC_ONLY"
         try:
             accepted = repository.start_maintenance(mode)
         except Exception as exc:
-            sender.send_error_message(f"Failed to start maintenance: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
         if not accepted:
-            sender.send_error_message("EndKeep repository is busy.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
-        sender.send_message(f"{mode} maintenance started.")
+        self._recipient = sender
+        sender.send_message(tr(self, sender, "maintenance"))
 
     def _command_verify(self, sender: CommandSender, *, deep: bool) -> None:
         repository = self._repository
         capture = self._capture
         if repository is None or capture is None:
-            sender.send_error_message("EndKeep repository service is unavailable.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
         if capture.busy or self._pending_capture:
-            sender.send_error_message("Cannot verify while capture is active or pending.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
 
         try:
             accepted = repository.start_verify(deep=deep)
         except Exception as exc:
-            sender.send_error_message(f"Failed to start repository verification: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
         if not accepted:
-            sender.send_error_message("EndKeep repository is busy.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
-        mode = "Deep" if deep else "Normal"
-        sender.send_message(f"{mode} repository verification started.")
+        self._recipient = sender
+        sender.send_message(tr(self, sender, "verify"))
 
     @staticmethod
     def _confirmation_sender_key(sender: CommandSender) -> str:
@@ -687,10 +736,10 @@ class EndKeepPlugin(Plugin):
         repository = self._repository
         capture = self._capture
         if repository is None or capture is None:
-            sender.send_error_message("EndKeep repository service is unavailable.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
         if capture.busy or self._pending_capture:
-            sender.send_error_message("Cannot preview repository changes while capture is active or pending.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
 
         key = self._confirmation_sender_key(sender)
@@ -698,108 +747,109 @@ class EndKeepPlugin(Plugin):
             # A fresh preview replaces the previous choice even if planning fails.
             self._pending_mutations.pop(key, None)
             plan = repository.plan_mutation(operation, snapshot)
-            self._pending_mutations[key] = PendingMutation(operation, snapshot, int(plan["generation"]))
+            self._pending_mutations[key] = PendingMutation(
+                operation, snapshot, int(plan["generation"]), repository.revision
+            )
         except Exception as exc:
-            sender.send_error_message(f"Cannot plan {operation}: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
 
-        removed = list(plan["removed"])
-        preview = ", ".join(removed[:4])
-        if len(removed) > 4:
-            preview += f" (+{len(removed) - 4} more)"
+        if operation != "renumber" and not self._runtime_config.confirm_delete:
+            self._command_confirm(sender)
+            return
+        title = label(Catalog.resolve(repository.rows, snapshot)) if operation != "renumber" else ""
         sender.send_message(
-            f"Preview: {operation} {snapshot}; generation={plan['generation']}; "
-            f"impact={plan['detail']}; removes={preview}; remains={plan['remaining']}."
+            tr(
+                self,
+                sender,
+                operation + "Prompt",
+                id=title,
+                count=len(repository.rows) if operation == "renumber" else len(plan["removed"]),
+            )
         )
-        sender.send_message("To commit: /backup confirm (no time limit; invalidated by repository changes or restart).")
 
     def _command_confirm(self, sender: CommandSender) -> None:
         key = self._confirmation_sender_key(sender)
         preview = self._pending_mutations.get(key)
         if preview is None:
-            sender.send_error_message(
-                "No pending preview for this sender (a restart/reload also clears previews). "
-                "Run /backup delete <snapshot> or /backup rollover <snapshot> first."
-            )
+            sender.send_error_message(tr(self, sender, "none"))
             return
 
         repository = self._repository
         capture = self._capture
         if repository is None or capture is None:
-            sender.send_error_message("EndKeep repository service is unavailable.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
 
         try:
             current = repository.list_snapshots()["generation"]
         except Exception as exc:
-            sender.send_error_message(f"Cannot check repository generation; retry /backup confirm: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
-        if current != preview.generation:
+        if (current or 0) != preview.generation or preview.revision != repository.revision:
             self._pending_mutations.pop(key, None)
-            sender.send_error_message(
-                f"Confirmation invalidated: repository changed since preview "
-                f"(generation {preview.generation} -> {current}). "
-                f"Run /backup {preview.operation} {preview.snapshot} again to preview."
-            )
+            sender.send_error_message(tr(self, sender, "stale"))
             return
 
         if capture.busy or self._pending_capture:
-            sender.send_error_message("Capture is active or pending; retry /backup confirm when idle.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
 
         try:
-            accepted = repository.start_mutation(
-                preview.operation, preview.snapshot, expected_generation=preview.generation
+            accepted = (
+                repository.edit("renumber", "all")
+                if preview.operation == "renumber"
+                else repository.start_mutation(
+                    preview.operation, preview.snapshot, expected_generation=preview.generation
+                )
             )
         except Exception as exc:
-            sender.send_error_message(f"Failed to start {preview.operation}: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
         if not accepted:
-            sender.send_error_message("EndKeep repository is busy; retry /backup confirm when idle.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
 
         self._pending_mutations.pop(key, None)
-        sender.send_message(
-            f"{preview.operation} accepted for {preview.snapshot} (generation {preview.generation}). "
-            "Check /backup status and server logs for completion."
+        self._recipient = sender
+        self._mutation_label = (
+            label(Catalog.resolve(repository.rows, preview.snapshot)) if preview.operation != "renumber" else ""
         )
 
     def _command_export(self, sender: CommandSender, snapshot: str, profile: str | None = None) -> None:
         repository = self._repository
         capture = self._capture
         if repository is None or capture is None:
-            sender.send_error_message("EndKeep repository service is unavailable.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
         if capture.busy or self._pending_capture:
-            sender.send_error_message("Cannot export while capture is active or pending.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
         try:
             accepted = repository.start_export(snapshot, profile)
         except Exception as exc:
-            sender.send_error_message(f"Failed to start export: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
         if not accepted:
-            sender.send_error_message("EndKeep repository is busy.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
-        sender.send_message(
-            f"Export accepted: {snapshot}. Output: {self._storage_root / 'exports' / snapshot}. "
-            "Use /backup status to monitor; check server logs for completion."
-        )
+        self._recipient = sender
+        sender.send_message(tr(self, sender, "exporting", id=label(Catalog.resolve(repository.rows, snapshot))))
 
     def _command_cancel(self, sender: CommandSender) -> None:
         repository = self._repository
         if repository is None:
-            sender.send_error_message("EndKeep repository service is unavailable.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
         try:
             accepted = repository.request_cancel()
         except Exception as exc:
-            sender.send_error_message(f"Failed to request cancellation: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
         if not accepted:
-            sender.send_error_message("No cancellable repository task is running.")
+            sender.send_error_message(tr(self, sender, "idle"))
             return
-        sender.send_message("Cancellation requested; the current repository task will stop at the next safe point.")
+        sender.send_message(tr(self, sender, "cancel"))
 
     def _command_reload(self, sender: CommandSender) -> None:
         capture = self._capture
@@ -809,24 +859,24 @@ class EndKeepPlugin(Plugin):
             or (repository is not None and repository.busy)
             or self._pending_capture
         ):
-            sender.send_error_message("Cannot reload EndKeep configuration while work is active.")
+            sender.send_error_message(tr(self, sender, "busy"))
             return
 
         try:
             self._reconcile_and_reload_config()
             new_config = EndKeepConfig.from_mapping(self.config)
         except ConfigError as exc:
-            sender.send_error_message(f"Invalid EndKeep config: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
         except Exception as exc:
-            sender.send_error_message(f"Failed to reload EndKeep config: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
 
         self._close_runtime()
         try:
             self._configure_runtime(new_config)
         except Exception as exc:
-            sender.send_error_message(f"Failed to apply EndKeep config: {exc}")
+            sender.send_error_message(tr(self, sender, "failed", error=exc))
             self.logger.critical(f"EndKeep runtime is unavailable after reload failure: {exc}")
             return
-        sender.send_message("EndKeep configuration reloaded; repository startup recovery queued.")
+        sender.send_message(tr(self, sender, "reload"))

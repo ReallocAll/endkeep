@@ -9,7 +9,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import BinaryIO, TypeVar
 
-import zstandard as zstd
+try:
+    import zstandard as zstd
+except ModuleNotFoundError:
+    zstd = None
 
 _T = TypeVar("_T")
 
@@ -145,6 +148,7 @@ class ObjectStore:
         self.compression_threads = compression_threads
         self.fault_hook = fault_hook or (lambda _point: None)
         self.adaptive_compression = False
+        self.native_binary = None
         self.native_inspect: Callable[..., tuple[str, str, int, int]] | None = None
 
     def prepare(self) -> None:
@@ -250,6 +254,19 @@ class ObjectStore:
         if metadata.codec != "zstd":
             raise ObjectStoreError(f"unsupported object codec: {metadata.codec}")
         path = self.path_for(metadata.logical_sha256)
+        if zstd is None:
+            import subprocess
+
+            if self.native_binary is None:
+                raise ObjectStoreError("Missing native engine")
+            with subprocess.Popen([str(self.native_binary), "--unpack", str(path)], stdout=subprocess.PIPE) as proc:
+                try:
+                    yield proc.stdout
+                finally:
+                    proc.stdout.close()
+                if proc.wait():
+                    raise ObjectStoreError("Native decompression failed")
+            return
         source = path.open("rb")
         reader = zstd.ZstdDecompressor().stream_reader(source, closefd=False)
         try:

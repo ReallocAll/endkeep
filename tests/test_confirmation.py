@@ -23,6 +23,9 @@ class Sender:
 
 class Repository:
     generation = 7
+    revision = 0
+    ready = True
+    rows = [dict(snapshot=SNAPSHOT, name="Test", number=1, pinned=True)]
 
     def __init__(self) -> None:
         self.mutations: list[tuple[str, str, int]] = []
@@ -61,6 +64,7 @@ class CommandHarness:
 
     def __init__(self) -> None:
         self._repository = Repository()
+        self._runtime_config = SimpleNamespace(confirm_delete=True)
         self._pending_mutations = {}
         self._capture = SimpleNamespace(busy=False, close=lambda: None)
         self._clock = None
@@ -77,7 +81,7 @@ def test_preview_confirm_has_no_expiry_or_manual_generation() -> None:
     cmd = SimpleNamespace(name="backup")
 
     assert harness.on_command(operator, cmd, ["delete", SNAPSHOT])
-    assert operator.messages[-1].startswith("To commit: /backup confirm")
+    assert operator.messages[-1].startswith("Run 'backup confirm' to delete backup #1")
     assert harness._pending_mutations.get("Sender:admin") is not None
     assert harness.on_command(operator, cmd, ["confirm"])
     assert harness._repository.mutations == [("delete", SNAPSHOT, 7)]
@@ -99,13 +103,11 @@ def test_repository_change_invalidates_only_that_preview() -> None:
 
     harness._repository.generation += 1
     harness.on_command(first, cmd, ["confirm"])
-    assert "repository changed since preview" in first.errors[-1]
-    assert "generation 7 -> 8" in first.errors[-1]
-    assert "preview" in first.errors[-1].lower()
+    assert "Backups changed" in first.errors[-1]
     assert harness._repository.mutations == []
 
     harness.on_command(second, cmd, ["confirm"])
-    assert "generation 7 -> 8" in second.errors[-1]
+    assert "Backups changed" in second.errors[-1]
     harness.on_command(first, cmd, ["delete", SNAPSHOT])
     harness.on_command(first, cmd, ["confirm"])
     assert harness._repository.mutations == [("delete", SNAPSHOT, 8)]
