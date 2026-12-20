@@ -205,3 +205,5 @@ importFailed = "请检查 worlds/.endkeep-restore。{error}"
 restoreSuccess = "[EndKeep] 回档完成。"
 
 restoreIssue = "[EndKeep] 回档遇到问题，请查看服务器日志。"
+
+usageHint = "使用 backup help {command} 查看用法。"

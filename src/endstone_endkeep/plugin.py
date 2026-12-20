@@ -191,6 +191,11 @@ class EndKeepPlugin(Plugin):
             return tr(self, sender, key, **kw)
 
         action = args[0] if args else ("gui" if hasattr(sender, "send_form") else "overview")
+
+        def invalid():
+            sender.send_error_message(t("usageHint", command=action))
+            return True
+
         # An invalid replacement must not leave a different deletion armed.
         if action in ("delete", "rollover", "renumber", "restore"):
             self._pending_mutations.pop(self._confirmation_sender_key(sender), None)
@@ -242,7 +247,7 @@ class EndKeepPlugin(Plugin):
             return True
         if action == "confirm":
             if len(args) != 1:
-                return False
+                return invalid()
             self._command_confirm(sender)
             return True
         if repo is None or not repo.ready:
@@ -275,7 +280,7 @@ class EndKeepPlugin(Plugin):
             args = [action, *" ".join(args[1:]).split(maxsplit=1)]
         if action == "list":
             if len(args) > 3 or len(args) == 3 and args[1].lstrip("-").isdigit():
-                return False
+                return invalid()
             self._command_list(sender, *args[1:])
             return True
         if action == "export":
@@ -304,7 +309,7 @@ class EndKeepPlugin(Plugin):
                 or (action == "rename" and len(args) != 3)
                 or (action not in ("export", "rename") and len(args) != 2)
             ):
-                return False
+                return invalid()
             try:
                 row = Catalog.resolve(repo.rows, args[1])
             except ValueError:
@@ -327,29 +332,29 @@ class EndKeepPlugin(Plugin):
         if action == "maintenance":
             full = len(args) == 2 and args[1] == "full"
             if len(args) > 2 or (len(args) == 2 and not full):
-                return False
+                return invalid()
             self._command_maintenance(sender, full=full)
             return True
         if action == "verify":
             deep = len(args) == 2 and args[1] == "deep"
             if len(args) > 2 or (len(args) == 2 and not deep):
-                return False
+                return invalid()
             self._command_verify(sender, deep=deep)
             return True
         if action in ("delete", "rollover", "restore"):
             if len(args) != 2:
-                return False
+                return invalid()
             self._command_mutation(sender, action, args[1])
             return True
         if action == "export":
             if len(args) not in (2, 3) or (len(args) == 3 and args[2] not in RESTORE_PROFILES):
-                return False
+                return invalid()
             self._command_export(sender, args[1], args[2] if len(args) == 3 else None)
             return True
         if action == "cancel":
             self._command_cancel(sender)
             return True
-        return False
+        return invalid() if action in HELP else False
 
     def _reconcile_and_reload_config(self) -> None:
         path = Path(self.data_folder) / "config.toml"
@@ -608,6 +613,9 @@ class EndKeepPlugin(Plugin):
 
         kind = result.get("kind")
         if kind == "restore":
+            if self._restore_cancel_requested:
+                self._repository.discard_restore()
+                return
             try:
                 self._repository.restore.arm(result["mutation"])
             except Exception as exc:
@@ -941,7 +949,10 @@ class EndKeepPlugin(Plugin):
             return
 
         if not self._runtime_config.require_confirmation:
-            self._command_confirm(sender)
+            try:
+                self._command_confirm(sender)
+            finally:
+                self._pending_mutations.pop(key, None)
             return
         title = label(Catalog.resolve(repository.rows, snapshot)) if operation != "renumber" else ""
         sender.send_message(
@@ -1007,6 +1018,7 @@ class EndKeepPlugin(Plugin):
         self._recipient = sender
         self._mutation_label = title
         if preview.operation == "restore":
+            self._restore_cancel_requested = False
             self._restoring = True
             self._pending_mutations.clear()
             sender.send_message(tr(self, sender, "preparing"))
@@ -1032,9 +1044,15 @@ class EndKeepPlugin(Plugin):
         sender.send_message(tr(self, sender, "exporting", id=label(Catalog.resolve(repository.rows, snapshot))))
 
     def _command_cancel(self, sender: CommandSender) -> None:
-        if getattr(self, "_restoring", False) and self._repository.restore.pending:
+        if getattr(self, "_restoring", False):
             self._recipient = sender
-            self._repository.discard_restore()
+            if self._repository.restore.pending:
+                self._repository.discard_restore()
+            else:
+                # Preparation can finish between the last worker checkpoint and the next tick.
+                self._restore_cancel_requested = True
+                self._repository.request_cancel()
+                sender.send_message(tr(self, sender, "cancel"))
             return
         if getattr(self, "_freeze_request", None) is not None:
             self._freeze_request = None

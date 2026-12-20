@@ -86,7 +86,8 @@ def test_preview_confirm_has_no_expiry_or_manual_generation() -> None:
     assert harness.on_command(operator, cmd, ["confirm"])
     assert harness._repository.mutations == [("delete", SNAPSHOT, 7)]
     assert harness._pending_mutations.get("Sender:admin") is None
-    assert not harness.on_command(operator, cmd, ["delete", SNAPSHOT, "confirm", "7"])
+    assert harness.on_command(operator, cmd, ["delete", SNAPSHOT, "confirm", "7"])
+    assert "backup help delete" in operator.errors[-1]
     assert harness.on_command(operator, cmd, ["confirm"])
     assert "No pending preview" in operator.errors[-1]
 
@@ -204,3 +205,27 @@ def test_cancel_own_confirmation_and_topic_help():
         h.on_command(sender, cmd, args)
     assert not h._repository.mutations and not h._pending_mutations
     assert "backup list pinned 2" in sender.messages[-1]
+
+
+def test_rejected_direct_command_does_not_leave_a_confirmation():
+    h = CommandHarness()
+    h._runtime_config.require_confirmation = False
+    h._repository.accepted = False
+    sender = Sender("admin")
+    cmd = SimpleNamespace(name="backup")
+    h.on_command(sender, cmd, ["delete", "1"])
+    h._repository.accepted = True
+    h.on_command(sender, cmd, ["confirm"])
+    assert not h._repository.mutations and not h._pending_mutations
+
+
+def test_cancel_between_restore_preparation_and_delivery():
+    h = CommandHarness()
+    h._restoring = True
+    h._repository.restore = SimpleNamespace(pending=None)
+    h._repository.request_cancel = lambda: False
+    h._repository.discard_restore = lambda: h._repository.mutations.append("discard")
+    h._command_cancel = EndKeepPlugin._command_cancel.__get__(h)
+    h.on_command(Sender("admin"), SimpleNamespace(name="backup"), ["cancel"])
+    EndKeepPlugin._handle_repository_result(h, dict(kind="restore"))
+    assert h._repository.mutations == ["discard"]

@@ -205,3 +205,5 @@ importFailed = "Check worlds/.endkeep-restore before continuing. {error}"
 restoreSuccess = "[EndKeep] World restored."
 
 restoreIssue = "[EndKeep] Restore needs attention. Check the server log."
+
+usageHint = "Run 'backup help {command}' for usage."
