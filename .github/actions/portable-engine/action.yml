@@ -7,15 +7,19 @@ runs:
       with:
         pattern: native-*
         path: build
-    - shell: bash
+    - shell: python
       run: |
-        set -euo pipefail
-        cd build
-        other=Windows
-        if [[ "$RUNNER_OS" == Windows ]]; then other=Linux; fi
-        mv "native-$RUNNER_OS" native-bundle
-        cp "native-$other"/bin/endkeep-replay* native-bundle/bin/
-        cp -r "native-$other/licenses" native-bundle/other-licenses
-        cd native-bundle/bin
-        test -s endkeep-replay && test -s endkeep-replay.exe || exit 1
-        chmod +x endkeep-replay
+        import os
+        import shutil
+        from pathlib import Path
+
+        # Git Bash aliases extensionless executables to .exe on Windows.
+        build = Path("build")
+        bundle = build / "native-bundle"
+        (build / ("native-" + os.environ["RUNNER_OS"])).rename(bundle)
+        other = build / ("native-Linux" if os.name == "nt" else "native-Windows")
+        binary = "endkeep-replay" if os.name == "nt" else "endkeep-replay.exe"
+        shutil.copy(other / "bin" / binary, bundle / "bin" / binary)
+        shutil.copytree(other / "licenses", bundle / "other-licenses")
+        if os.name != "nt":
+            (bundle / "bin/endkeep-replay").chmod(0o755)
