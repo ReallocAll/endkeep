@@ -17,6 +17,7 @@ from .coordinator import CaptureCoordinator
 from .messages import Messages, tr
 from .repository.catalog import Catalog
 from .repository.controller import RepositoryController
+from .repository.lock import RepositoryLock
 from .repository.native import RESTORE_PROFILES, discover_native_binary
 from .scheduler import EndKeepScheduler, ScheduleEvent, SchedulerState
 from .staging.raw import RawSnapshotStore
@@ -77,6 +78,7 @@ class EndKeepPlugin(Plugin):
             "usages": [
                 "/backup",
                 "/backup (status|stats|gui|prune|renumber|cancel|reload|confirm)<action: EndKeepBackupAction>",
+                "/backup (freeze|unfreeze)<action: EndKeepFreeze>",
                 "/backup (help)<action: EndKeepHelp> [topic: message]",
                 "/backup (create)<action: EndKeepCreate> [name: message]",
                 "/backup (list)<action: EndKeepListAction> [filter: message]",
@@ -114,6 +116,8 @@ class EndKeepPlugin(Plugin):
         self._recipient = None
         self._mutation_label = ""
         self._capture_sender = None
+        self._freeze_request = None
+        self._freeze_lock = None
         self._metrics: Metrics | None = None
 
     @override
@@ -163,7 +167,7 @@ class EndKeepPlugin(Plugin):
         return EndKeepPlugin.dispatch_backup(self, sender, args)
 
     def create_backup(self, sender, name, pinned):
-        if self._request_capture(scheduled_for=None):
+        if not (self._freeze_lock or self._freeze_request is not None) and self._request_capture(scheduled_for=None):
             self._raw_store.annotation = dict(name=name.strip(), manual=True, creator=sender.name, pinned=pinned)
             self._capture_sender = sender
             sender.send_message(tr(self, sender, "start"))
@@ -188,6 +192,27 @@ class EndKeepPlugin(Plugin):
                 sender.send_message(t("topicHelp", description=t("usage_" + topic), usage=usage, example=example))
             else:
                 sender.send_error_message(t("unknownTopic"))
+            return True
+        if action in ("freeze", "unfreeze"):
+            if repo is None or not repo.ready:
+                sender.send_error_message(t("busy"))
+            elif action == "unfreeze":
+                if self._freeze_lock:
+                    self._release_freeze()
+                    sender.send_message(t("unfrozen"))
+                else:
+                    sender.send_error_message(t("notFrozen"))
+            elif self._freeze_lock or self._freeze_request is not None:
+                sender.send_message(t("frozen" if self._freeze_lock else "freezing"))
+            else:
+                self._freeze_request = sender
+                if not self._try_freeze():
+                    sender.send_message(t("freezing"))
+            return True
+        if (
+            getattr(self, "_freeze_lock", None) or getattr(self, "_freeze_request", None) is not None
+        ) and action not in ("cancel", "info", "list", "find", "status", "overview", "gui"):
+            sender.send_error_message(t("frozen" if self._freeze_lock else "freezing"))
             return True
         if action == "reload":
             self._command_reload(sender)
@@ -369,7 +394,28 @@ class EndKeepPlugin(Plugin):
         self._pending_capture_required_bytes = 0
         self._schedule_tick_counter = 0
 
+    def _try_freeze(self):
+        repo = self._repository
+        if repo.busy or self._capture.busy or self._pending_capture:
+            return False
+        sender, self._freeze_request = self._freeze_request, None
+        try:
+            self._freeze_lock = RepositoryLock(repo.repo_root).__enter__()
+        except (OSError, RuntimeError) as exc:
+            self._notify(sender, "failed", error=exc)
+        else:
+            self._notify(sender, "frozen")
+        return True
+
+    def _release_freeze(self):
+        self._freeze_request = None
+        if self._freeze_lock:
+            self._freeze_lock.__exit__(None, None, None)
+            self._freeze_lock = None
+
     def _close_runtime(self) -> None:
+        if getattr(self, "_freeze_lock", None) or getattr(self, "_freeze_request", None) is not None:
+            self._release_freeze()
         capture, repository = self._capture, self._repository
         self._capture = None
         self._repository = None
@@ -413,6 +459,11 @@ class EndKeepPlugin(Plugin):
                     self.logger.error(f"REPOSITORY FAILURE: pre-capture checks failed: {exc}")
                     self._clear_pending_capture()
 
+        if self._freeze_request is not None:
+            self._try_freeze()
+            return
+        if self._freeze_lock:
+            return
         self._dispatch_pending_maintenance()
         self._schedule_tick_counter += 1
         if self._schedule_tick_counter < 200:
@@ -659,6 +710,8 @@ class EndKeepPlugin(Plugin):
     def status_text(self, sender):
         repository = self._repository
         lines = [summary(self, sender)]
+        if self._freeze_lock or self._freeze_request is not None:
+            lines.append(tr(self, sender, "frozen" if self._freeze_lock else "freezing"))
         pending = sum(r["type"] == "raw" for r in repository.rows)
         if pending:
             lines.append(tr(self, sender, "pending", count=pending))
@@ -881,6 +934,10 @@ class EndKeepPlugin(Plugin):
         sender.send_message(tr(self, sender, "exporting", id=label(Catalog.resolve(repository.rows, snapshot))))
 
     def _command_cancel(self, sender: CommandSender) -> None:
+        if getattr(self, "_freeze_request", None) is not None:
+            self._freeze_request = None
+            sender.send_message(tr(self, sender, "cancelled"))
+            return
         if self._pending_mutations.pop(self._confirmation_sender_key(sender), None):
             sender.send_message(tr(self, sender, "confirmationCancelled"))
             return

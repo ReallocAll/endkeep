@@ -153,3 +153,11 @@ usage_freeze = "Wait for the frozen message before copying. Run backup unfreeze 
 usage_unfreeze = "Resume repository writes after copying."
 
 usage_restore = "Prepare a world on native Endstone. Restart when ready or use backup cancel."
+
+freezing = "Waiting for tasks to finish. Do not copy yet."
+
+frozen = "Repository frozen. You can copy it now. Run 'backup unfreeze' when done."
+
+unfrozen = "Repository writes resumed."
+
+notFrozen = "The repository is not frozen."

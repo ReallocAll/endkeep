@@ -153,3 +153,11 @@ usage_freeze = "收到已冻结提示后再复制，完成后使用 backup unfre
 usage_unfreeze = "完成复制后恢复仓库写入。"
 
 usage_restore = "仅支持原生 Endstone。准备完成后重启生效，可使用 backup cancel 撤销。"
+
+freezing = "正在等待任务结束，请暂勿复制。"
+
+frozen = "仓库已冻结，可以安全复制。完成后使用 backup unfreeze 解冻。"
+
+unfrozen = "备份仓库已解冻。"
+
+notFrozen = "仓库尚未冻结。"
