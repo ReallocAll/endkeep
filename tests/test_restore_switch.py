@@ -44,7 +44,7 @@ def test_switch_at_process_exit(tmp_path, mode):
     finally:
         service.close()
         wait_closed(service)
-    subprocess.run(
+    child = subprocess.run(
         [
             sys.executable,
             "-c",
@@ -55,15 +55,20 @@ from endstone_endkeep.restore import Restore
 s=Restore(Path(sys.argv[1]),Path(sys.argv[2]))
 s.arm(json.loads(s.plan.read_text()))
 if sys.argv[3]!='interrupted': s.permit_exit()
-if sys.argv[3]=='crash': os._exit(0)
+# Windows _exit still runs DLL detach callbacks. Kill this test child
+# without normal runtime cleanup on both platforms.
+if sys.argv[3]=='crash': os.kill(os.getpid(),9)
 if sys.argv[3]=='blocked': (s.work/'old'/'Live world').mkdir()
 """,
             str(worlds),
             str(binary),
             mode,
         ],
-        check=True,
+        check=mode != "crash",
+        timeout=30,
     )
+    if mode == "crash":
+        assert child.returncode == (9 if os.name == "nt" else -9)
     if mode == "blocked":
         (switch.work / "old" / live.name).rmdir()
     service = controller(storage, binary, restore=Restore(worlds, binary))
@@ -71,7 +76,7 @@ if sys.argv[3]=='blocked': (s.work/'old'/'Live world').mkdir()
         assert result(service)["kind"] == "startup"
         report = service.restore_result
         if mode in ("crash", "interrupted", "blocked"):
-            assert report["key"] in ("switchFailed", "interrupted")
+            assert report["key"] == ("interrupted" if mode == "interrupted" else "switchFailed")
             assert (live / "level.dat").read_bytes() == b"final"
         else:
             assert report["key"] == "restored", report
