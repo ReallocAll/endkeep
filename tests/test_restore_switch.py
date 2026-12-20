@@ -97,3 +97,49 @@ if sys.argv[3]=='blocked': (s.work/'old'/'Live world').mkdir()
     finally:
         service.close()
         wait_closed(service)
+
+
+def test_partial_preparation_never_switches(tmp_path):
+    restore = Restore(tmp_path, tmp_path / "engine")
+    restore.work.mkdir()
+    (restore.work / "preparing").write_bytes(b"EndKeep")
+    (restore.work / "plan.tmp").write_text("{")
+    assert restore.finish(None) == dict(key="interrupted")
+    assert not restore.work.exists()
+
+
+def test_failed_import_preserves_previous_world(tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    from endstone_endkeep.restore import identity
+
+    restore = Restore(tmp_path, tmp_path / "engine")
+    live = tmp_path / "test"
+    old = restore.work / "old" / live.name
+    for path in (live, old):
+        (path / "db").mkdir(parents=True)
+        (path / "db" / "CURRENT").touch()
+        (path / "level.dat").write_bytes(b"save")
+    service = SimpleNamespace(
+        storage_root=tmp_path,
+        health=SimpleNamespace(require_healthy=lambda: None),
+        queue=SimpleNamespace(free_space_allows=lambda _: False),
+    )
+    restore.plan.write_text(
+        json.dumps(
+            dict(
+                name=live.name,
+                token="a" * 32,
+                storage=str(tmp_path.resolve()),
+                keep=True,
+                before=identity(old),
+                after=identity(live),
+                snapshot="42",
+            )
+        )
+    )
+    with pytest.raises(OSError, match="Insufficient space"):
+        restore.finish(service)
+    assert (old / "level.dat").read_bytes() == b"save"
+    assert (live / "level.dat").read_bytes() == b"save"

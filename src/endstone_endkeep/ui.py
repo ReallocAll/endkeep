@@ -200,7 +200,15 @@ def menu(plugin, player, screen="main", page=0, selected=None, selector=None):
         ]
 
     if screen == "main" and plugin._restoring:
-        choices.insert(0, (t("cancelRestore"), lambda p: send(p, ["cancel"])))
+        current = repo.restore.pending or repo._future
+
+        def cancel_restore(p):
+            if plugin._restoring and current is (repo.restore.pending or repo._future):
+                send(p, ["cancel"])
+            else:
+                p.send_error_message(t("stale"))
+
+        choices.insert(0, (t("cancelRestore"), cancel_restore))
 
     def choose(p, i):
         if valid(p) and 0 <= i < len(choices):

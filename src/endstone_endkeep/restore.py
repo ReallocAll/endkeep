@@ -45,6 +45,7 @@ class Restore:
             raise ValueError("Move backup storage outside the active world first")
         self.work.mkdir()
         try:
+            RepositoryTransaction._write_fsync(self.work / "preparing", b"EndKeep")
             target = self.work / "new" / name
             target.parent.mkdir()
             (self.work / "old").mkdir()
@@ -60,7 +61,11 @@ class Restore:
                 after=identity(target),
                 storage=str(service.storage_root.resolve()),
             )
-            RepositoryTransaction._write_fsync(self.plan, json.dumps(data).encode())
+            tmp = self.work / "plan.tmp"
+            RepositoryTransaction._write_fsync(tmp, json.dumps(data).encode())
+            tmp.replace(self.plan)
+            (self.work / "preparing").unlink()
+            RawSnapshotStore._fsync_directory(self.work)
             return data
         except BaseException:
             shutil.rmtree(self.work, ignore_errors=True)
@@ -88,10 +93,17 @@ class Restore:
 
     def finish(self, service):
         """Run under the writer lock, also after abnormal shutdown. Never retry a switch."""
-        if not self.plan.is_file():
+        if not self.work.exists():
             return None
         if self.work.is_symlink() or self.work.resolve() != self.work:
             raise ValueError("Unexpected restore path")
+        if not self.plan.is_file():
+            # No switch can be armed until the complete plan is published.
+            marker = self.work / "preparing"
+            if marker.is_file() and marker.read_bytes() == b"EndKeep" and not any((self.work / "old").glob("*")):
+                shutil.rmtree(self.work)
+                return dict(key="interrupted")
+            raise ValueError("Missing restore plan. Inspect the staging folder.")
         data = json.loads(self.plan.read_text("utf-8"))
         name = data["name"]
         live = world_path(self.root, name)
@@ -114,6 +126,8 @@ class Restore:
             raise ValueError("Original world identity changed")
         check_world(live)
         saved = None
+        if type(data["keep"]) is not bool:
+            raise ValueError("Missing restore policy")
         if data["keep"]:
             check_world(previous)
             saved = self._import(service, previous, data["token"])
