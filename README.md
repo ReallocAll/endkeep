@@ -36,23 +36,24 @@ for pending captures, the cache and temporary files.
 - Pin important backups and let scheduled maintenance compress and clean up the rest.
 - Browse, verify and export backups from the [operator menu](docs/using-endkeep.md#in-game-menu) or console.
 - Use English, Simplified Chinese or a [custom translation](docs/configuration.md#languages).
-- [Restore on restart](docs/recovery.md#restore-on-restart) on native Endstone or [freeze writes](docs/recovery.md#copy-your-backups) for an external copy.
+- [Restore a backup on restart](docs/recovery.md#restore-on-restart) (native Endstone only).
+- [Pause backup writes](docs/recovery.md#copy-your-backups) while another tool copies the backup folder.
+- Get [in-game alerts](docs/using-endkeep.md#administrator-alerts) when backups or maintenance fail.
 - [Restore offline](docs/recovery.md#restore-without-endstone) even if the server cannot start.
 
 ## Installation
 
 Requires **Endstone 0.11**, **Python 3.12–3.15** and internet access for dependencies.
+Use x86-64 Windows or Linux (glibc 2.34 or newer on Linux).
+
+Already installed? [Check the upgrade steps](docs/using-endkeep.md#updating-endkeep)
+before replacing the wheel.
 
 1. Download the `.whl` for your platform from the [latest release](https://github.com/ReallocAll/endkeep/releases/latest):
    - Windows: `*win_amd64.whl`
    - Linux: `*manylinux*x86_64.whl`
 2. Place the wheel in your server's `plugins/` directory.
 3. Restart Endstone.
-
-See [updating EndKeep](docs/using-endkeep.md#updating-endkeep) for upgrades.
-For [offline recovery](docs/recovery.md#restore-without-endstone), run `python endkeep.py` inside your backup folder.
-
-Release packages target x86-64; Linux requires glibc 2.34 or newer.
 
 ## Quick start
 
@@ -69,7 +70,7 @@ compresses backups later. Use `backup unpin 7` when the normal retention policy 
 
 - [Using EndKeep](docs/using-endkeep.md): commands and troubleshooting
 - [Configuration](docs/configuration.md): schedules, retention and storage
-- [Recovery](docs/recovery.md): online exports and offline restores
+- [Recovery](docs/recovery.md): restore on restart, export, offline recovery and off-server copies
 
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/ReallocAll/endkeep/issues)
 

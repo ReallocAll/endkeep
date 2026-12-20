@@ -9,9 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 
 - Restore on restart for native Endstone. Keep the previous world as an unpinned backup by default.
-- Freeze and resume repository writes for external copies.
-- Notify administrators about outstanding failures and recovery.
-- Show examples with `backup help <command>` and cancel pending confirmations and restores.
+- Run `backup freeze` before an external copy and `backup unfreeze` afterwards.
+- Notify administrators in game about backup and maintenance failures, recovery and restore results.
+- Show examples with `backup help <command>`. Use `backup cancel` to cancel a pending confirmation, freeze or restore.
 
 ### Changed
 

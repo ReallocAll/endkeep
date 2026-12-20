@@ -19,6 +19,9 @@ versions, config and recovery point IDs.
 
 - Open a copy of a 0.5 repository with both compressed and uncompressed backups.
   Check schedules, names, numbers and the preservation of custom comments after two reloads.
+- Upgrade a 0.6 configuration with `commands.confirm_delete = false`. Check
+  that `commands.require_confirmation` remains false after a reload. Re-enable
+  confirmation before testing cancellation.
 - Create a named backup in game. Check manual, date and pinned filters, profile selection,
   task progress and cancellation. Cancel a deletion and confirm the backup still exists.
 - Pin alternating points, expire the others and restore each survivor. Verify the chain
@@ -60,10 +63,8 @@ Enable cheats and keep the test chunk loaded using a nearby player or
 Also compare an immediate capture after a change with one taken after a clean
 save and restart. Distinguish unsaved changes from recovery failures.
 
-For a controlled persistence check, set a known score and block, stop normally,
-restart and verify both on the source server before capture. Export the same
-backup before and after maintenance and boot each in isolation. Compare against
-the persisted values. Record immediate captures separately.
+Export the same backup before and after maintenance. Boot each copy in
+isolation and compare it with the persisted values.
 
 ## Failure handling
 
@@ -84,7 +85,7 @@ of server and child processes. Compare MSPT against the same load without backup
 
 Report repository and total storage separately, including cache, pending
 snapshots, exports and peak temporary space. Keep
-[historical results](benchmarks/2026-10-38-snapshots/benchmark.md) distinct
+[published results](benchmarks/2026-12-49-snapshots/benchmark.md) distinct
 from current-engine measurements.
 
 ## Restore and freeze
@@ -102,8 +103,8 @@ from current-engine measurements.
   Test insufficient import space and a blocked rename on NTFS. Preserve the
   previous world if import or rollback cannot complete.
 - Request a freeze during capture. Wait for the frozen message, try a write
-  from a form opened earlier and copy the folder. Run
-  `endkeep.py` from the copy on the other OS with only Python installed.
-  Unfreeze and verify a new backup succeeds.
+  from a form opened earlier and check that it fails. Copy the folder, unfreeze
+  and verify a new backup succeeds. On the other OS, run `python endkeep.py`
+  from the copy with only Python 3.9 installed. Restore and check the world.
 - Trigger an automatic task failure with and without administrators online.
   Check late delivery, permission filtering, duplicate suppression and recovery.

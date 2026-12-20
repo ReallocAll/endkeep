@@ -1,7 +1,7 @@
 # Using EndKeep
 
-EndKeep backs up the active Bedrock world, not your server configuration,
-plugins or data stored outside the world.
+EndKeep backs up the active Bedrock world. Back up server settings, plugins
+and data outside the world separately.
 
 ## Automatic backups
 
@@ -14,11 +14,12 @@ See [schedules](configuration.md#schedules) and [retention](configuration.md#ret
 
 ## In-game menu
 
-Run `/backup` as an operator. Choose **Create backup**, enter an optional
+Run `/backup` or `/backup gui` in game as an operator. Choose **Create backup**, enter an optional
 name and check **Keep permanently** to protect it from automatic cleanup.
 Open **Browse backups** or filter by date (`YYYY-MM-DD`, server time),
 manual creation or pinned status. Select a backup to rename, pin, unpin,
-export, restore or delete it. Deleting a pinned backup does not require unpinning it.
+export, [restore on restart](recovery.md#restore-on-restart) (native Endstone only)
+or delete it. Deleting a pinned backup does not require unpinning it.
 
 **Export world** offers Fast, Balanced and Compact for compressed backups.
 Uncompressed backups copy directly. Use **Backup status** to refresh progress
@@ -36,13 +37,15 @@ a successful check reports 49 verified backups.
 
 ## Commands
 
-Use `/backup help` for all commands or `/backup help restore` for a specific example. Omit the slash in the console.
+Omit the slash in the console. Run `/backup help` to list commands or
+`/backup help restore` for usage and an example.
 Use a number, the original timestamp ID or `latest` to select a backup.
 Deleting a backup leaves a gap in the numbering. Use the timestamp ID for
 scripts that must keep referring to the same backup after renumbering.
 
 | Example | Result |
 | --- | --- |
+| `/backup confirm` | Approve your pending operation. |
 | `/backup create Before update` | Save a named backup. The name is optional. |
 | `/backup list` | Show the ten newest backups. An asterisk marks a pin. |
 | `/backup list 2` | Show the second page, newest first. |
@@ -59,27 +62,31 @@ scripts that must keep referring to the same backup after renumbering.
 | `/backup rollover 7` | Remove earlier unpinned compressed backups. Choose a compressed target. |
 | `/backup maintenance full` | Compress, clean up and verify. Omit `full` for compression only. |
 | `/backup verify deep` | Verify compressed backup contents. |
-| `/backup restore 7` | [Restore on the next normal restart](recovery.md#restore-on-restart). |
+| `/backup restore 7` | [Prepare a restore](recovery.md#restore-on-restart) on native Endstone. Restart only when ready. |
 | `/backup freeze` | Wait for writes to finish before [copying the repository](recovery.md#copy-your-backups). |
 | `/backup unfreeze` | Resume writes after copying. |
 | `/backup cancel` | Cancel a pending freeze, restore, confirmation or running task. |
 | `/backup reload` | Reload settings and language files while idle. |
 
 [Copy your backups](recovery.md#copy-your-backups) before removing history.
-By default, use `/backup confirm` from the same account or console to approve
-a deletion, rollover, renumbering or restore. Repeat the command if the
-backup list changes. Upgrade preserves `commands.confirm_delete` as
-`commands.require_confirmation`. **A previous false setting now also skips
-confirmation for renumbering and restore.** EndKeep protects
-the last backup and the only compressed backup. If other backups are still
-uncompressed, run `/backup maintenance` before deleting the last compressed one.
+By default, confirm deletion, rollover, renumbering or restore with
+`/backup confirm` from the same account or console. If the backup list changes,
+review the target and repeat the original command. See
+[confirmation settings](configuration.md#confirmations).
 
-`/backup cancel` stops a running task at a safe point. Changes already committed
-remain in effect. Use `/backup unfreeze` once frozen.
+EndKeep protects the last backup and the only compressed backup. If other
+backups are still uncompressed, run `/backup maintenance` before deleting
+the last compressed one.
 
-Players with `endkeep.admin` receive alerts for outstanding failures even if
-they join later. Check the console for details. Set `notifications.notify_admins`
-to false to keep reports in the console only.
+`/backup cancel` stops a running task at a safe point. Committed changes remain
+in effect. Once the repository is frozen, use `/backup unfreeze`.
+
+## Administrator alerts
+
+Players with `endkeep.admin` receive in-game alerts when backups or maintenance
+fail and when the problem clears. Administrators who join later see unresolved
+failures. Check the server log for details and restore results.
+Set `notifications.notify_admins = false` to disable in-game alerts.
 
 ## Disk space and backup health
 
@@ -94,16 +101,24 @@ Keep an [off-server copy](recovery.md#copy-your-backups) in case the disk fails.
 
 ## Restoring a world
 
-See [Recovery](recovery.md) for online exports, offline restores and uncompressed
-backups.
+On native Endstone, [restore on restart](recovery.md#restore-on-restart) to
+replace the active world. To keep the current world running, [export a copy](recovery.md#export-from-a-running-server).
+If the server cannot start, [restore offline](recovery.md#restore-without-endstone).
 
 ## Updating EndKeep
+
+**Check confirmations before upgrading from 0.6.** EndKeep renames
+`commands.confirm_delete` to [`commands.require_confirmation`](configuration.md#confirmations)
+and keeps its value. If you set it to `false`, renumbering and restore will
+also skip confirmation. Set it to `true` before upgrading to keep those prompts.
 
 1. Stop the server and [copy the complete backup folder](recovery.md#copy-your-backups).
    Keep a copy of `plugins/endkeep/config.toml` and the old wheel.
 2. Replace the wheel in `plugins/` with the [new one](../README.md#installation).
    Start the server. EndKeep adds missing settings and comments to your config.
-3. Check `/backup status` and `/backup list`. Pin any backups you want to keep
+3. Check that `endkeep.py` and `bin/` appear in your backup folder. Include
+   them in future [off-server copies](recovery.md#copy-your-backups).
+4. Check `/backup status` and `/backup list`. Pin any backups you want to keep
    before the next full maintenance.
 
 ### Upgrading from 0.5
@@ -118,7 +133,7 @@ Set `storage.export_path` to `"backups/exports"` to use that parent folder again
 
 ## Server shutdown and plugin reload
 
-Background tasks stop at safe points; an active commit finishes first.
+Background tasks stop at safe points. An active commit finishes first.
 Startup discards incomplete captures and processed raw copies, retaining
 uncommitted snapshots. If another instance owns the repository, stop it
 before retrying. Do not remove lock files to force startup.

@@ -1,9 +1,13 @@
 # Recovery
 
-- [Restore on restart](#restore-on-restart) to replace the active world on native Endstone.
-- [Export online](#export-from-a-running-server) if the server is running.
-- [Restore offline](#restore-without-endstone) if Endstone won't start.
-- [Restore an uncompressed backup](#uncompressed-backups) if capture finished but maintenance did not.
+| Goal | Method |
+| --- | --- |
+| Replace the active world on native Endstone | [Restore on restart](#restore-on-restart) |
+| Create a separate world while players stay online | [Export online](#export-from-a-running-server) |
+| Recover without a running server | [Run the included script](#restore-without-endstone) |
+| Copy backups to another machine | [Freeze writes](#copy-your-backups) |
+
+Both [uncompressed](#uncompressed-backups) and compressed backups are ready to restore.
 
 Online export and offline restore create a separate world. **Stop the server before
 [switching worlds](#resume-backups).** Keep the original until recovery is confirmed.
@@ -16,37 +20,55 @@ Compression and deep verification cannot add changes that were still in memory.
 
 ## Restore on restart
 
-Automatic restore supports native Endstone only. On compatibility layers,
-use online export or the offline recovery tool.
+**Automatic restore supports native Endstone only.** On LeviStone or other
+compatibility layers, [export a world](#export-from-a-running-server) or
+[restore offline](#restore-without-endstone).
 
-1. Run `backup list` and check your choice with `backup info 7`.
+Allow space under `worlds/` for the restored world. On startup, EndKeep saves
+the previous world as an **unpinned backup** by default. This includes changes
+saved at shutdown. The backup drive needs room for that copy plus the
+`storage.min_free_space_gib` reserve.
+
+**With `restore.backup_before_restore = false`, EndKeep discards the previous
+world after the switch.**
+
+1. In the console, run `backup list` and check the target with `backup info 7`.
+   Replace `7` with your backup number.
 2. Run `backup restore 7`, then `backup confirm` if prompted. Scheduled tasks
-   pause while EndKeep prepares the replacement. Allow space for a complete world.
-3. **Wait for the ready message** before restarting normally. Use `backup status`
-   to check progress or `backup cancel` to withdraw the request before shutdown.
-4. Check the startup log and `backup list`. By default the final world at
-   shutdown becomes an unpinned backup. To keep it indefinitely, pin its number.
+   pause until you cancel or restart. Keep the world name, storage path and
+   plugin unchanged.
+3. **Wait for “Restore ready” before restarting.** Check progress with
+   `backup status`. EndKeep leaves the server running. To cancel, run
+   `backup cancel` and wait for cancellation.
+4. Stop the server normally and start it again. Check the startup log for
+   `Restored` and, by default, `Previous world saved as`. Use `backup pin`
+   with the **previous world's new number** to protect it from cleanup.
 
-If `restore.backup_before_restore` is false, the previous world is discarded
-after the switch. Keep that setting enabled unless you intend to lose changes.
-Do not change the world name, backup path or plugin while a restore is pending.
-A crash does not trigger another switch. If startup reports an import or switch
-problem, stop the server and preserve both the active world and
-`worlds/.endkeep-restore` before investigating. An import needs enough free
-space for the old world plus the configured reserve.
+### If a restore fails
+
+EndKeep does not retry the world switch on another restart. Check the startup log.
+
+- **Original world is still active.** Check why the switch failed or was
+  interrupted before requesting another restore.
+- **Check `worlds/.endkeep-restore`.** The restored world may already be active.
+  Stop the server and preserve both the active world and `worlds/.endkeep-restore`.
+  If the previous world could not be saved due to low space, free space on the
+  backup drive and restart to let EndKeep finish importing it. Check the log
+  before removing any files.
 
 ## Copy your backups
 
-1. Stop any offline tools. Run `backup freeze` and **wait for confirmation**
-   that the repository is frozen. Players can keep playing.
-2. Copy the entire backup folder (`backups/` by default), including `repo/`
-   and `raw/`, to a separate location. Include `endkeep.py`, `bin/` and `endkeep-licenses/`.
-3. Run `backup unfreeze` even if the copy fails. Scheduled tasks pause until
-   you unfreeze. For long transfers, take a filesystem snapshot while frozen
-   and upload that snapshot after resuming writes.
+With the server stopped and offline tools closed, copy the entire backup folder
+(`backups/` by default). For a live server, use the console.
 
-If the server or plugin restarts during the copy, repeat the copy. You can
-also copy while Endstone and all offline tools are stopped.
+1. Close offline tools. Run `backup freeze` and **wait for “Repository frozen”**.
+   Players can keep playing. To cancel while waiting, run `backup cancel`.
+2. Copy the whole folder, including `repo/`, `raw/`, `endkeep.py`, `bin/` and
+   `endkeep-licenses/`. For a long transfer, take a filesystem snapshot now
+   and transfer that snapshot after resuming writes.
+3. Run `backup unfreeze` even if copying fails. Scheduled tasks stay paused
+   while frozen. If the server or plugin restarts during the copy, start over.
+4. Run `python endkeep.py list` in the copy and test an [offline restore](#restore-without-endstone).
 
 ## Export from a running server
 
@@ -56,24 +78,25 @@ suffix. Export never changes the active world.
 
 ## Restore without Endstone
 
-EndKeep installs and updates `endkeep.py` and both recovery engines in your
-backup folder (`storage.path`, normally `backups/`) at startup. Copy the whole
-folder to recover on Windows or Linux x86-64 with Python 3.9 or newer.
+At startup, EndKeep puts `endkeep.py` and both recovery engines in the backup
+folder (`storage.path`, normally `backups/`). Use Python 3.9 or newer on x86-64
+Windows or Linux (glibc 2.34 or newer). You can copy the folder between platforms.
 
-Stop Endstone or work on a separate copy. Open a terminal in the backup folder
-and run `python endkeep.py` (`python3 endkeep.py` on Linux). Press Enter twice
-to restore the latest backup into a new `restored-<number>` folder. Use L to
-list backups, O to change folders or V to verify compressed backups.
+1. Stop the server or use a separate copy. Open a terminal in the backup folder.
+2. Run `python endkeep.py` on Windows or `python3 endkeep.py` on Linux.
+3. Enter a backup number or press Enter for the latest. Press Enter again
+   to create `restored-<number>` in the current directory, or enter a new path.
+   The destination must not already exist.
 
-The script reads the `repo/` beside it regardless of your working directory.
-To recover an older copy without the script, run `python endkeep.py --repo
-/path/to/old/backups/repo list` from a trusted installation and use the same
-`--repo` option for restore. Replace `7` below with the backup number or omit
-`--snapshot 7` to restore the latest backup.
+Use **L** to list backups, **V** to verify compressed backups or **O** to open
+another backup folder, including older copies without a script.
+
+For scripts, `endkeep.py` reads the adjacent `repo/` regardless of the working
+directory. To select another repository, put `--repo` before the command,
+as in `python endkeep.py --repo "D:/old backups/repo" list`.
+Replace `7` below with a number from `list` or omit `--snapshot 7` for the latest.
 
 ### Linux
-
-For scripted recovery:
 
 ```sh
 python3 endkeep.py list
@@ -122,5 +145,5 @@ Use `python endkeep.py verify` to check compressed backups.
 The offline `delete` and `rollover` commands operate on compressed backups only.
 Rollover preserves pins. Explicit deletion can remove a pin.
 Stop other repository users and [copy your backups](#copy-your-backups) first.
-See `--help`. Installing the wheel with pip also provides the `endkeep` CLI;
-placing it in `plugins/` alone does not.
+Run `python endkeep.py --help` for commands. Installing the wheel with pip
+also provides the `endkeep` CLI.
