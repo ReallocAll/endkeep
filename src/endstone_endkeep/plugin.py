@@ -576,12 +576,9 @@ class EndKeepPlugin(Plugin):
         if pending is None:
             return
         try:
-            started = clock.dispatch_pending()
+            clock.dispatch_pending()
         except Exception as exc:
             self.logger.error(f"Scheduler failure while dispatching queued maintenance: {exc}")
-            return
-        if started is not None:
-            self.logger.info(tr(self, None, "scheduled"))
 
     def _request_capture(self, *, scheduled_for: str | None) -> bool:
         config, capture, repository = self._runtime_config, self._capture, self._repository
