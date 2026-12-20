@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import argparse
 import pprint
-import sysconfig
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 
 MODULES = (
     "bds/model.py",
@@ -97,61 +95,7 @@ if __name__ == "__main__":
     output.chmod(0o755)
 
 
-def bundle_offline(script: Path, native_bundle: Path) -> Path:
-    platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
-    name = "endkeep-replay.exe" if platform.startswith("win_") else "endkeep-replay"
-    binary = native_bundle / "bin" / name
-    licenses = sorted((native_bundle / "licenses").glob("*.txt"))
-    if not binary.is_file() or len(licenses) != 7:
-        raise ValueError("incomplete native bundle")
-    archive = script.parent / f"endkeep-offline-{platform}.zip"
-
-    with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as output:
-        output.write(script, "endkeep.py")
-        output.write(binary, f"bin/{name}")
-        for notice in licenses:
-            output.write(notice, f"licenses/{platform}/{notice.name}")
-    return archive
-
-
-def combine(folder: Path):
-    parts = sorted(folder.glob("endkeep-offline-*.zip"))
-    if len(parts) != 2:
-        raise ValueError("Expected Linux and Windows archives")
-    combined = folder / "endkeep-offline.zip"
-    script = None
-    with ZipFile(combined, "w", compression=ZIP_DEFLATED) as out:
-        for part in parts:
-            with ZipFile(part) as z:
-                payload = z.read("endkeep.py")
-                if script is None:
-                    script = payload
-                    out.writestr("endkeep.py", payload)
-                elif payload != script:
-                    raise ValueError("Offline scripts differ")
-                for info in z.infolist():
-                    if info.filename != "endkeep.py":
-                        out.writestr(info, z.read(info))
-        if not {"bin/endkeep-replay", "bin/endkeep-replay.exe"} <= set(out.namelist()):
-            raise ValueError("Missing engine")
-    return combined
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--output", type=Path, default=Path("dist/endkeep-offline.py"))
-    parser.add_argument("--native-bundle", type=Path)
-    parser.add_argument("--combine", type=Path)
-    args = parser.parse_args()
-    if args.combine:
-        print(combine(args.combine))
-        return 0
-    build(args.output)
-    print(args.output)
-    if args.native_bundle:
-        print(bundle_offline(args.output, args.native_bundle))
-    return 0
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=Path("build/endkeep.py"))
+    build(parser.parse_args().output)

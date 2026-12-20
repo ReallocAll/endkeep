@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from ..offline.install import install_recovery
 from .catalog import Catalog
 from .health import RepositoryHealth
 from .lock import RepositoryLock, RepositoryLockError
@@ -27,6 +28,7 @@ class RepositoryController(RepositoryService):
     def __init__(self, storage_root: Path, *, priority: str, native_binary: Path, **settings) -> None:
         self.restore = settings.pop("restore", None)
         self.restore_result = None
+        self.recovery_error = None
         super().__init__(
             storage_root, native_binary=native_binary, initializer=partial(apply_priority, priority), **settings
         )
@@ -58,6 +60,10 @@ class RepositoryController(RepositoryService):
             break
         self.health = RepositoryHealth(self.storage_root)
         with RepositoryLock(self.repo_root):
+            try:
+                install_recovery(self.storage_root)
+            except OSError as exc:
+                self.recovery_error = str(exc)
             self.release_cache_if_needed()
             report = StartupRecovery(self.storage_root, self.manifests, self.objects).run(
                 preserve_committed_raw=self.health.failed

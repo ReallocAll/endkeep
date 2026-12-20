@@ -634,6 +634,8 @@ class EndKeepPlugin(Plugin):
             self._restoring = False
         if kind == "startup":
             repository = self._repository
+            if repository.recovery_error:
+                self.logger.warning(f"Could not update offline recovery tools: {repository.recovery_error}")
             report = repository.restore_result
             if report:
                 key = report["key"]
