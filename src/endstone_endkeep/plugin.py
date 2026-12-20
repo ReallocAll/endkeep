@@ -412,6 +412,7 @@ class EndKeepPlugin(Plugin):
             **settings,
         )
         self._pending_mutations.clear()
+        self._restoring = False
         self._runtime_config = config
         self._storage_root = storage_root
         self._repository = repository
@@ -421,6 +422,7 @@ class EndKeepPlugin(Plugin):
         self._pending_capture_scheduled_for = None
         self._pending_capture_required_bytes = 0
         self._schedule_tick_counter = 0
+        self._alert_ticks = 0
 
     def _try_freeze(self):
         repo = self._repository
@@ -462,7 +464,8 @@ class EndKeepPlugin(Plugin):
             self._alerts.set(task, reason)
 
     def _tick(self) -> None:
-        if self._alerts and self._schedule_tick_counter % 40 == 0:
+        self._alert_ticks = (self._alert_ticks + 1) % 40
+        if self._alerts and self._alert_ticks == 0:
             self._alerts.deliver()
         capture, repository = self._capture, self._repository
         if (
@@ -490,6 +493,7 @@ class EndKeepPlugin(Plugin):
                 try:
                     repository.start_pre_capture(required_bytes=self._pending_capture_required_bytes)
                 except Exception as exc:
+                    self._fault("capture", "failed")
                     self.logger.error(f"REPOSITORY FAILURE: pre-capture checks failed: {exc}")
                     self._clear_pending_capture()
 
@@ -739,6 +743,12 @@ class EndKeepPlugin(Plugin):
             self._notify(self._recipient, "exported", path=destination.as_posix())
             self._recipient = None
         if kind == "verify":
+            if (
+                self._alerts
+                and self._alerts.active.get("maintenance") == "unhealthy"
+                and not self._repository.health.failed
+            ):
+                self._fault("maintenance")
             self._notify(self._recipient, "verified", count=result["verify"]["snapshots"])
             self._recipient = None
 

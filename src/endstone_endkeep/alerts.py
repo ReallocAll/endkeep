@@ -17,6 +17,11 @@ class Alerts:
                 self.active = json.loads(path.read_text("utf-8"))
                 if not isinstance(self.active, dict):
                     self.active = {}
+                self.active = {
+                    k: v
+                    for k, v in self.active.items()
+                    if k in ("maintenance", "capture") and v in ("failed", "busy", "unhealthy", "noSpace")
+                }
         except (ValueError, OSError) as exc:
             plugin.logger.warning(str(exc))
 
