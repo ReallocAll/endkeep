@@ -50,7 +50,7 @@ Requires **Endstone 0.11**, **Python 3.12–3.15** and internet access for depen
 3. Restart Endstone.
 
 See [updating EndKeep](docs/using-endkeep.md#updating-endkeep) for upgrades.
-The offline ZIP is for [recovery](docs/recovery.md#restore-without-endstone).
+For [offline recovery](docs/recovery.md#restore-without-endstone), run `python endkeep.py` inside your backup folder.
 
 Release packages target x86-64; Linux requires glibc 2.34 or newer.
 

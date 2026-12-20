@@ -102,7 +102,8 @@ from current-engine measurements.
   Test insufficient import space and a blocked rename on NTFS. Preserve the
   previous world if import or rollback cannot complete.
 - Request a freeze during capture. Wait for the frozen message, try a write
-  from a form opened earlier and copy the folder. Check the copy with the
-  offline tool. Unfreeze and verify a new backup succeeds.
+  from a form opened earlier and copy the folder. Run
+  `endkeep.py` from the copy on the other OS with only Python installed.
+  Unfreeze and verify a new backup succeeds.
 - Trigger an automatic task failure with and without administrators online.
   Check late delivery, permission filtering, duplicate suppression and recovery.

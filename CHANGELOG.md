@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- Include Windows and Linux recovery tools in the backup folder. Releases no longer ship a separate offline ZIP.
 - Migrate `commands.confirm_delete` to `commands.require_confirmation`. Setting it to false now also skips confirmation for renumbering and restore.
 
 ## [0.6.0] - 2026-12-19

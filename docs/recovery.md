@@ -40,7 +40,7 @@ space for the old world plus the configured reserve.
 1. Stop any offline tools. Run `backup freeze` and **wait for confirmation**
    that the repository is frozen. Players can keep playing.
 2. Copy the entire backup folder (`backups/` by default), including `repo/`
-   and `raw/`, to a separate location. Keep the matching offline bundle.
+   and `raw/`, to a separate location. Include `endkeep.py`, `bin/` and `endkeep-licenses/`.
 3. Run `backup unfreeze` even if the copy fails. Scheduled tasks pause until
    you unfreeze. For long transfers, take a filesystem snapshot while frozen
    and upload that snapshot after resuming writes.
@@ -56,31 +56,35 @@ suffix. Export never changes the active world.
 
 ## Restore without Endstone
 
-Extract `endkeep-offline.zip` from the [matching release](https://github.com/ReallocAll/endkeep/releases)
-and keep `bin/` beside `endkeep.py`. Use Python 3.9 or newer on Windows or Linux x86-64.
-Stop Endstone or work on a separate copy. Run `python endkeep.py` and select
-the backup folder if prompted. Press Enter to select the latest backup, then
-Enter again to restore into a new `restored-<number>` folder. Use L for the
-full list, O to change folders or V to verify compressed backups.
-With Python 3.9 or 3.10, select custom storage folders manually. For scripts,
-pass the path to the `repo/` subfolder explicitly. Run the examples below
-from the directory containing `endkeep.py` and `backups/`. Replace `7` with
-the number from `list`, or omit `--snapshot 7` to restore the latest backup.
+EndKeep installs and updates `endkeep.py` and both recovery engines in your
+backup folder (`storage.path`, normally `backups/`) at startup. Copy the whole
+folder to recover on Windows or Linux x86-64 with Python 3.9 or newer.
+
+Stop Endstone or work on a separate copy. Open a terminal in the backup folder
+and run `python endkeep.py` (`python3 endkeep.py` on Linux). Press Enter twice
+to restore the latest backup into a new `restored-<number>` folder. Use L to
+list backups, O to change folders or V to verify compressed backups.
+
+The script reads the `repo/` beside it regardless of your working directory.
+To recover an older copy without the script, run `python endkeep.py --repo
+/path/to/old/backups/repo list` from a trusted installation and use the same
+`--repo` option for restore. Replace `7` below with the backup number or omit
+`--snapshot 7` to restore the latest backup.
 
 ### Linux
 
 For scripted recovery:
 
 ```sh
-python3 endkeep.py --repo backups/repo list
-python3 endkeep.py --repo backups/repo restore restored-world --snapshot 7
+python3 endkeep.py list
+python3 endkeep.py restore restored-world --snapshot 7
 ```
 
 ### Windows (PowerShell)
 
 ```powershell
-python endkeep.py --repo backups/repo list
-python endkeep.py --repo backups/repo restore restored-world --snapshot 7
+python endkeep.py list
+python endkeep.py restore restored-world --snapshot 7
 ```
 
 ### Restore profiles
@@ -114,7 +118,7 @@ Start the server and [take a new backup](../README.md#quick-start).
 
 ## Offline management
 
-Use `python endkeep.py --repo backups/repo verify` to check compressed backups.
+Use `python endkeep.py verify` to check compressed backups.
 The offline `delete` and `rollover` commands operate on compressed backups only.
 Rollover preserves pins. Explicit deletion can remove a pin.
 Stop other repository users and [copy your backups](#copy-your-backups) first.
