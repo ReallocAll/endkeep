@@ -1,0 +1,21 @@
+name: Assemble portable recovery engines
+description: Keep the host switch library and include both replay engines
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: native-*
+        path: build
+    - shell: bash
+      run: |
+        set -euo pipefail
+        cd build
+        other=Windows
+        if [[ "$RUNNER_OS" == Windows ]]; then other=Linux; fi
+        mv "native-$RUNNER_OS" native-bundle
+        cp "native-$other"/bin/endkeep-replay* native-bundle/bin/
+        cp -r "native-$other/licenses" native-bundle/other-licenses
+        cd native-bundle/bin
+        test -s endkeep-replay && test -s endkeep-replay.exe || exit 1
+        chmod +x endkeep-replay
