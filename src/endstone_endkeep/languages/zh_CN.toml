@@ -161,3 +161,19 @@ frozen = "仓库已冻结，可以安全复制。完成后使用 backup unfreeze
 unfrozen = "备份仓库已解冻。"
 
 notFrozen = "仓库尚未冻结。"
+
+captureAlert = "[EndKeep] 备份失败。{error}"
+
+captureRecovered = "[EndKeep] 备份已恢复正常。"
+
+maintenanceAlert = "[EndKeep] 维护失败。{error}"
+
+maintenanceRecovered = "[EndKeep] 维护已恢复正常。"
+
+reason_busy = "其他任务正在运行。"
+
+reason_failed = "请查看服务器日志。"
+
+reason_noSpace = "磁盘空间不足。"
+
+reason_unhealthy = "请校验仓库。"

@@ -161,3 +161,19 @@ frozen = "Repository frozen. You can copy it now. Run 'backup unfreeze' when don
 unfrozen = "Repository writes resumed."
 
 notFrozen = "The repository is not frozen."
+
+captureAlert = "[EndKeep] Backup failed. {error}"
+
+captureRecovered = "[EndKeep] Backup succeeded again."
+
+maintenanceAlert = "[EndKeep] Maintenance failed. {error}"
+
+maintenanceRecovered = "[EndKeep] Maintenance succeeded again."
+
+reason_busy = "Another task is running."
+
+reason_failed = "Check the server log."
+
+reason_noSpace = "Not enough disk space."
+
+reason_unhealthy = "Repository verification required."

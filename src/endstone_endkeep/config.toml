@@ -48,6 +48,10 @@ min_free_space_gib = 5
 # Ask before delete, rollover, renumber and restore.
 require_confirmation = true
 
+[notifications]
+# Tell administrators about failures and recovery in game.
+notify_admins = true
+
 [worker]
 # Maintenance priority: conservative, background, balanced or throughput.
 priority = "background"

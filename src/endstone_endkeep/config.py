@@ -223,6 +223,7 @@ class EndKeepConfig:
     worker: WorkerConfig
     verify: VerifyConfig
     language: str = "en_US"
+    notify_admins: bool = True
     require_confirmation: bool = True
 
     @classmethod
@@ -277,6 +278,9 @@ class EndKeepConfig:
         return cls(
             enabled=enabled,
             language=language,
+            notify_admins=flag(
+                _section(mapping, "notifications") if "notifications" in mapping else {}, "notify_admins", True
+            ),
             require_confirmation=flag(
                 _section(mapping, "commands") if "commands" in mapping else {}, "require_confirmation", True
             ),

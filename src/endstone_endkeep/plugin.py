@@ -12,6 +12,7 @@ from endstone.command import Command, CommandSender
 from endstone.metrics import Metrics
 from endstone.plugin import Plugin
 
+from .alerts import Alerts
 from .config import ConfigError, EndKeepConfig, reconcile_config_file
 from .coordinator import CaptureCoordinator
 from .messages import Messages, tr
@@ -368,6 +369,7 @@ class EndKeepPlugin(Plugin):
         source_root = (Path.cwd() / "worlds").resolve()
         raw_store = RawSnapshotStore(storage_root, source_root)
         self._raw_store = raw_store
+        self._alerts = Alerts(self, Path(self.data_folder) / "alerts.json") if config.notify_admins else None
         capture = CaptureCoordinator(
             self,
             raw_store,
@@ -429,7 +431,13 @@ class EndKeepPlugin(Plugin):
             if repository is not None:
                 repository.close()
 
+    def _fault(self, task, reason=None):
+        if self._alerts:
+            self._alerts.set(task, reason)
+
     def _tick(self) -> None:
+        if self._alerts and self._schedule_tick_counter % 40 == 0:
+            self._alerts.deliver()
         capture, repository = self._capture, self._repository
         if (
             self._runtime_config
@@ -486,6 +494,7 @@ class EndKeepPlugin(Plugin):
                 self._raw_store.annotation = dict(manual=False, pinned=False, name="", creator="")
                 self._capture_sender = None
             if not accepted:
+                self._fault("capture", "busy")
                 self.logger.error(f"CAPTURE FAILURE: scheduled capture {event.configured_time} could not be accepted")
             return accepted
 
@@ -509,6 +518,7 @@ class EndKeepPlugin(Plugin):
         try:
             accepted = repository.start_maintenance(event.maintenance_mode, request_id=event.request_id)
         except Exception as exc:
+            self._fault("maintenance", "failed")
             self.logger.error(f"REPOSITORY FAILURE: cannot start scheduled maintenance: {exc}")
             return False
         if accepted:
@@ -568,6 +578,7 @@ class EndKeepPlugin(Plugin):
         if kind == "startup":
             repository = self._repository
             if repository is not None and repository.health.failed:
+                self._fault("maintenance", "unhealthy")
                 self.logger.critical(f"REPOSITORY FAILED: {repository.health.reason}; run /backup verify deep")
             return
 
@@ -575,6 +586,7 @@ class EndKeepPlugin(Plugin):
             snapshot = getattr(self._capture, "published", None)
             if snapshot:
                 self._capture.published = None
+                self._fault("capture")
                 self._active = False
                 row = Catalog.resolve(self._repository.rows, snapshot)
                 self._notify(
@@ -585,6 +597,8 @@ class EndKeepPlugin(Plugin):
                 )
                 self._capture_sender = None
             elif not self._pending_capture:
+                if self._capture_sender is None:
+                    self._fault("capture", "failed")
                 self._notify(self._capture_sender, "captureFailed")
                 self._capture_sender = None
             return
@@ -596,6 +610,10 @@ class EndKeepPlugin(Plugin):
             self._recipient = None
             return
         if kind == "error":
+            if result.get("job") in ("maintenance", "startup", "verify"):
+                self._fault("maintenance", "unhealthy" if self._repository.health.failed else "failed")
+            elif result.get("job") in ("pre_capture", "refresh") and self._capture_sender is None:
+                self._fault("capture", "failed")
             self._notify(self._recipient or self._capture_sender, "failed", error=result.get("error", ""))
             self._recipient = None
             if result.get("job") == "pre_capture" or not self._repository.ready:
@@ -632,6 +650,7 @@ class EndKeepPlugin(Plugin):
                     f"CRITICAL RAW LIMIT: dropped oldest pending raw snapshot(s): {', '.join(dropped)}"
                 )
             if limits.get("blocked_for_space"):
+                self._fault("capture", "noSpace")
                 self._notify(self._capture_sender, "noSpace")
                 self._capture_sender = None
                 self._clear_pending_capture()
@@ -641,12 +660,14 @@ class EndKeepPlugin(Plugin):
             scheduled_for = self._pending_capture_scheduled_for
             self._clear_pending_capture()
             if capture is None or not capture.start_capture(scheduled_for=scheduled_for):
+                self._fault("capture", "failed")
                 self.logger.error("CAPTURE FAILURE: capture became unavailable after pre-capture checks")
             return
 
         if kind == "maintenance":
             maintenance = result.get("maintenance")
             if isinstance(maintenance, dict):
+                self._fault("maintenance", "failed" if maintenance.get("failures") else None)
                 self._log_maintenance(maintenance)
             return
 
