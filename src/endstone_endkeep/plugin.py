@@ -20,6 +20,7 @@ from .repository.catalog import Catalog
 from .repository.controller import RepositoryController
 from .repository.lock import RepositoryLock
 from .repository.native import RESTORE_PROFILES, discover_native_binary
+from .restore import Restore
 from .scheduler import EndKeepScheduler, ScheduleEvent, SchedulerState
 from .staging.raw import RawSnapshotStore
 from .ui import details, label, line, menu, summary
@@ -87,6 +88,7 @@ class EndKeepPlugin(Plugin):
                 "/backup (rename)<action: EndKeepRename> <snapshotAndName: message>",
                 "/backup (verify)<action: EndKeepVerifyAction> (deep)[mode: EndKeepVerifyMode]",
                 "/backup (maintenance)<action: EndKeepMaintenanceAction> (full)[mode: EndKeepMaintenanceMode]",
+                "/backup (restore)<action: EndKeepRestore> <snapshot: message>",
                 "/backup (delete|rollover|pin|unpin|info)<action: EndKeepMutationAction> <snapshot: message>",
                 "/backup (export)<action: EndKeepExportAction> <snapshotAndProfile: message>",
             ],
@@ -118,6 +120,7 @@ class EndKeepPlugin(Plugin):
         self._mutation_label = ""
         self._capture_sender = None
         self._freeze_request = None
+        self._restoring = False
         self._freeze_lock = None
         self._metrics: Metrics | None = None
 
@@ -138,6 +141,12 @@ class EndKeepPlugin(Plugin):
     @override
     def on_disable(self) -> None:
         try:
+            if getattr(self, "_repository", None) and self._repository.restore.pending:
+                try:
+                    self._repository.restore.permit_exit()
+                except OSError as exc:
+                    self._repository.restore.cancel()
+                    self.logger.error(str(exc))
             self._close_runtime()
         finally:
             self._stop_metrics()
@@ -168,7 +177,9 @@ class EndKeepPlugin(Plugin):
         return EndKeepPlugin.dispatch_backup(self, sender, args)
 
     def create_backup(self, sender, name, pinned):
-        if not (self._freeze_lock or self._freeze_request is not None) and self._request_capture(scheduled_for=None):
+        if not (self._restoring or self._freeze_lock or self._freeze_request is not None) and self._request_capture(
+            scheduled_for=None
+        ):
             self._raw_store.annotation = dict(name=name.strip(), manual=True, creator=sender.name, pinned=pinned)
             self._capture_sender = sender
             sender.send_message(tr(self, sender, "start"))
@@ -181,7 +192,7 @@ class EndKeepPlugin(Plugin):
 
         action = args[0] if args else ("gui" if hasattr(sender, "send_form") else "overview")
         # An invalid replacement must not leave a different deletion armed.
-        if action in ("delete", "rollover", "renumber"):
+        if action in ("delete", "rollover", "renumber", "restore"):
             self._pending_mutations.pop(self._confirmation_sender_key(sender), None)
         repo = self._repository
         if action == "help":
@@ -193,6 +204,17 @@ class EndKeepPlugin(Plugin):
                 sender.send_message(t("topicHelp", description=t("usage_" + topic), usage=usage, example=example))
             else:
                 sender.send_error_message(t("unknownTopic"))
+            return True
+        if getattr(self, "_restoring", False) and action not in (
+            "status",
+            "overview",
+            "gui",
+            "info",
+            "list",
+            "find",
+            "cancel",
+        ):
+            sender.send_error_message(t("waiting" if repo.restore.pending else "preparing"))
             return True
         if action in ("freeze", "unfreeze"):
             if repo is None or not repo.ready:
@@ -249,7 +271,7 @@ class EndKeepPlugin(Plugin):
         if action == "create":
             self.create_backup(sender, " ".join(args[1:]), self._runtime_config.capture.pin_manual)
             return True
-        if action in ("list", "rename", "info", "pin", "unpin", "delete", "rollover"):
+        if action in ("list", "rename", "info", "pin", "unpin", "delete", "rollover", "restore"):
             args = [action, *" ".join(args[1:]).split(maxsplit=1)]
         if action == "list":
             if len(args) > 3 or len(args) == 3 and args[1].lstrip("-").isdigit():
@@ -276,7 +298,7 @@ class EndKeepPlugin(Plugin):
         if action == "renumber":
             self._command_mutation(sender, "renumber", "all")
             return True
-        if action in ("delete", "rollover", "info", "export", "rename", "pin", "unpin"):
+        if action in ("delete", "rollover", "restore", "info", "export", "rename", "pin", "unpin"):
             if (
                 len(args) < 2
                 or (action == "rename" and len(args) != 3)
@@ -314,7 +336,7 @@ class EndKeepPlugin(Plugin):
                 return False
             self._command_verify(sender, deep=deep)
             return True
-        if action in ("delete", "rollover"):
+        if action in ("delete", "rollover", "restore"):
             if len(args) != 2:
                 return False
             self._command_mutation(sender, action, args[1])
@@ -383,7 +405,11 @@ class EndKeepPlugin(Plugin):
         )
 
         repository = RepositoryController(
-            storage_root, priority=config.worker.priority, native_binary=binary, **settings
+            storage_root,
+            priority=config.worker.priority,
+            native_binary=binary,
+            restore=Restore(source_root, binary),
+            **settings,
         )
         self._pending_mutations.clear()
         self._runtime_config = config
@@ -467,6 +493,8 @@ class EndKeepPlugin(Plugin):
                     self.logger.error(f"REPOSITORY FAILURE: pre-capture checks failed: {exc}")
                     self._clear_pending_capture()
 
+        if self._restoring:
+            return
         if self._freeze_request is not None:
             self._try_freeze()
             return
@@ -575,8 +603,36 @@ class EndKeepPlugin(Plugin):
             self._clock.complete_pending(request_id)
 
         kind = result.get("kind")
+        if kind == "restore":
+            try:
+                self._repository.restore.arm(result["mutation"])
+            except Exception as exc:
+                self._repository.discard_restore()
+                self._notify(self._recipient, "failed", error=exc)
+            else:
+                self._notify(self._recipient, "waiting")
+            self._recipient = None
+            return
+        if kind == "discard":
+            self._restoring = False
+            self._notify(self._recipient, "restoreCancelled")
+            self._recipient = None
+            return
+        if result.get("job") in ("restore", "discard") or result.get("cancelled_kind") == "restore":
+            self._restoring = False
         if kind == "startup":
             repository = self._repository
+            report = repository.restore_result
+            if report:
+                key = report["key"]
+                if key == "restored":
+                    self._notify(None, key, id=label(Catalog.resolve(repository.rows, report["snapshot"])))
+                    if report["saved"]:
+                        self._notify(None, "originalSaved", id=label(Catalog.resolve(repository.rows, report["saved"])))
+                else:
+                    self.logger.error(tr(self, None, key, error=report.get("error", "")))
+                if self._alerts:
+                    self._alerts.result(key)
             if repository is not None and repository.health.failed:
                 self._fault("maintenance", "unhealthy")
                 self.logger.critical(f"REPOSITORY FAILED: {repository.health.reason}; run /backup verify deep")
@@ -731,6 +787,8 @@ class EndKeepPlugin(Plugin):
     def status_text(self, sender):
         repository = self._repository
         lines = [summary(self, sender)]
+        if self._restoring:
+            lines.append(tr(self, sender, "waiting" if repository.restore.pending else "preparing"))
         if self._freeze_lock or self._freeze_request is not None:
             lines.append(tr(self, sender, "frozen" if self._freeze_lock else "freezing"))
         pending = sum(r["type"] == "raw" for r in repository.rows)
@@ -880,7 +938,9 @@ class EndKeepPlugin(Plugin):
             tr(
                 self,
                 sender,
-                operation + "Prompt",
+                "overwritePrompt"
+                if operation == "restore" and not self._runtime_config.backup_before_restore
+                else operation + "Prompt",
                 id=title,
                 count=len(repository.rows) if operation == "renumber" else len(plan["removed"]),
             )
@@ -916,13 +976,16 @@ class EndKeepPlugin(Plugin):
         try:
             # The worker can finish deleting the selected row as soon as it is submitted.
             title = label(Catalog.resolve(repository.rows, preview.snapshot)) if preview.operation != "renumber" else ""
-            accepted = (
-                repository.edit("renumber", "all")
-                if preview.operation == "renumber"
-                else repository.start_mutation(
+            if preview.operation == "restore":
+                accepted = repository.start_restore(
+                    preview.snapshot, self.server.level.name, self._runtime_config.backup_before_restore
+                )
+            elif preview.operation == "renumber":
+                accepted = repository.edit("renumber", "all")
+            else:
+                accepted = repository.start_mutation(
                     preview.operation, preview.snapshot, expected_generation=preview.generation
                 )
-            )
         except Exception as exc:
             sender.send_error_message(tr(self, sender, "failed", error=exc))
             return
@@ -933,6 +996,10 @@ class EndKeepPlugin(Plugin):
         self._pending_mutations.pop(key, None)
         self._recipient = sender
         self._mutation_label = title
+        if preview.operation == "restore":
+            self._restoring = True
+            self._pending_mutations.clear()
+            sender.send_message(tr(self, sender, "preparing"))
 
     def _command_export(self, sender: CommandSender, snapshot: str, profile: str | None = None) -> None:
         repository = self._repository
@@ -955,6 +1022,10 @@ class EndKeepPlugin(Plugin):
         sender.send_message(tr(self, sender, "exporting", id=label(Catalog.resolve(repository.rows, snapshot))))
 
     def _command_cancel(self, sender: CommandSender) -> None:
+        if getattr(self, "_restoring", False) and self._repository.restore.pending:
+            self._recipient = sender
+            self._repository.discard_restore()
+            return
         if getattr(self, "_freeze_request", None) is not None:
             self._freeze_request = None
             sender.send_message(tr(self, sender, "cancelled"))

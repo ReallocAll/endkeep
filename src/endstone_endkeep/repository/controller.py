@@ -25,6 +25,8 @@ class RepositoryController(RepositoryService):
     """
 
     def __init__(self, storage_root: Path, *, priority: str, native_binary: Path, **settings) -> None:
+        self.restore = settings.pop("restore", None)
+        self.restore_result = None
         super().__init__(
             storage_root, native_binary=native_binary, initializer=partial(apply_priority, priority), **settings
         )
@@ -60,7 +62,33 @@ class RepositoryController(RepositoryService):
             report = StartupRecovery(self.storage_root, self.manifests, self.objects).run(
                 preserve_committed_raw=self.health.failed
             )
+            if self.restore:
+                try:
+                    self.restore_result = self.restore.finish(self)
+                except Exception as exc:
+                    self.restore_result = dict(key="importFailed", error=str(exc))
         return RepositoryJobResult(kind="startup", startup=asdict(report))
+
+    def start_restore(self, snapshot, name, keep):
+        if self.busy or not self.ready or self._closed:
+            return False
+        self.health.require_healthy()
+        return self._submit("restore", ("Restore", "Finalize"), self._prepare_restore, snapshot, name, keep)
+
+    def _prepare_restore(self, snapshot, name, keep):
+        data = self.restore.prepare(self, snapshot, name, keep)
+        return RepositoryJobResult(kind="restore", mutation=data)
+
+    def discard_restore(self):
+        import shutil
+
+        self.restore.cancel()
+
+        def discard():
+            shutil.rmtree(self.restore.work)
+            return RepositoryJobResult(kind="discard")
+
+        return self._submit("discard", ("Discard",), discard)
 
     def _execute_job(self, kind: str, function, *args) -> RepositoryJobResult:
         try:
@@ -124,6 +152,8 @@ class RepositoryController(RepositoryService):
             raise RuntimeError("repository is busy or unavailable")
         self.health.require_healthy()
         # Actual mutation still rechecks generation under the writer lock.
+        if operation == "restore":
+            return dict(generation=self._manifest.generation if self._manifest else 0, removed=[])
         if operation == "renumber" or any(r["type"] == "raw" and r["snapshot"] == snapshot for r in self.rows):
             if operation == "delete" and len(self.rows) < 2:
                 raise ValueError("Cannot delete the only backup.")

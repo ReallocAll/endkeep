@@ -177,3 +177,31 @@ reason_failed = "请查看服务器日志。"
 reason_noSpace = "磁盘空间不足。"
 
 reason_unhealthy = "请校验仓库。"
+
+restore = "回档"
+
+cancelRestore = "取消回档"
+
+restorePrompt = "使用 backup confirm 确认重启时恢复至 {id}。"
+
+overwritePrompt = "使用 backup confirm 确认重启时恢复至 {id}，不保留当前世界。"
+
+preparing = "正在准备回档，请暂勿重启。"
+
+waiting = "回档准备完成，可以重启服务器了。使用 backup cancel 取消回档。"
+
+restoreCancelled = "已取消回档。"
+
+restored = "已恢复至 {id}。"
+
+originalSaved = "回档前的世界已保存为备份 {id}。"
+
+interrupted = "回档中断，仍使用原存档。"
+
+switchFailed = "切换失败，仍使用原存档。"
+
+importFailed = "请检查 worlds/.endkeep-restore。{error}"
+
+restoreSuccess = "[EndKeep] 回档完成。"
+
+restoreIssue = "[EndKeep] 回档遇到问题，请查看服务器日志。"

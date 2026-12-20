@@ -1,0 +1,94 @@
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from endstone_endkeep.repository.catalog import restore_raw
+from endstone_endkeep.restore import Restore
+from tests.standalone_fixture import add_raw
+from tests.test_controller import controller, result, wait_closed
+
+
+@pytest.mark.parametrize("mode", ["keep", "overwrite", "cancel", "crash", "interrupted", "blocked", "compressed"])
+def test_switch_at_process_exit(tmp_path, mode):
+    if not os.getenv("ENDKEEP_NATIVE_REPLAY"):
+        pytest.skip("native bundle required")
+    binary = Path(os.environ["ENDKEEP_NATIVE_REPLAY"]).resolve()
+    storage = tmp_path / "backups"
+    key = "20261006-120000"
+    add_raw(storage, key, [(b"a", b"1")], b"backup")
+    worlds = tmp_path / "worlds"
+    live = worlds / "Live world"
+    shutil.copytree(storage / "raw" / key / "level", live)
+    switch = Restore(worlds, binary)
+    service = controller(storage, binary, restore=switch)
+    try:
+        assert result(service)["kind"] == "startup"
+        if mode == "compressed":
+            assert service.start_maintenance("FULL")
+            assert result(service)["kind"] == "maintenance"
+        assert service.start_restore(key, live.name, mode != "overwrite")
+        prepared = result(service)
+        assert prepared["kind"] == "restore", prepared
+        (live / "level.dat").write_bytes(b"final")
+        if mode == "cancel":
+            switch.arm(prepared["mutation"])
+            service.discard_restore()
+            assert result(service)["kind"] == "discard"
+            assert not switch.work.exists()
+            assert (live / "level.dat").read_bytes() == b"final"
+            return
+    finally:
+        service.close()
+        wait_closed(service)
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+from pathlib import Path
+import os, sys, json
+from endstone_endkeep.restore import Restore
+s=Restore(Path(sys.argv[1]),Path(sys.argv[2]))
+s.arm(json.loads(s.plan.read_text()))
+if sys.argv[3]!='interrupted': s.permit_exit()
+if sys.argv[3]=='crash': os._exit(0)
+if sys.argv[3]=='blocked': (s.work/'old'/'Live world').mkdir()
+""",
+            str(worlds),
+            str(binary),
+            mode,
+        ],
+        check=True,
+    )
+    if mode == "blocked":
+        (switch.work / "old" / live.name).rmdir()
+    service = controller(storage, binary, restore=Restore(worlds, binary))
+    try:
+        assert result(service)["kind"] == "startup"
+        report = service.restore_result
+        if mode in ("crash", "interrupted", "blocked"):
+            assert report["key"] in ("switchFailed", "interrupted")
+            assert (live / "level.dat").read_bytes() == b"final"
+        else:
+            assert report["key"] == "restored", report
+            assert (live / "level.dat").read_bytes() == b"backup"
+            if mode == "overwrite":
+                assert len(service.rows) == 1
+            else:
+                saved = report["saved"]
+                assert len(service.rows) == 2 and not service.rows[-1]["pinned"]
+                restore_raw(storage / "raw" / saved, tmp_path / "check")
+                assert (tmp_path / "check" / "level.dat").read_bytes() == b"final"
+                assert service.start_maintenance("FULL")
+                assert not result(service)["maintenance"]["failures"]
+                assert service.start_export(saved)
+                exported = result(service)
+                assert (Path(exported["export"]["destination"]) / "level.dat").read_bytes() == b"final"
+        assert not switch.work.exists()
+    finally:
+        service.close()
+        wait_closed(service)

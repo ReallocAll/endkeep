@@ -10,6 +10,7 @@ class Alerts:
         self.plugin = plugin
         self.path = path
         self.seen = {}
+        self.report = None
         self.active = {}
         try:
             if path.exists():
@@ -47,7 +48,19 @@ class Alerts:
         for player in self.admins():
             player.send_message(tr(self.plugin, player, key, **values))
 
+    def result(self, key):
+        self.report = key
+        self.deliver()
+
     def deliver(self):
+        if self.report:
+            recipients = list(self.admins())
+            if recipients:
+                for player in recipients:
+                    player.send_message(
+                        tr(self.plugin, player, "restoreSuccess" if self.report == "restored" else "restoreIssue")
+                    )
+                self.report = None
         if self.active:
             for player in self.admins():
                 for task, reason in self.active.items():

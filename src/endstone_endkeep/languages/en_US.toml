@@ -177,3 +177,31 @@ reason_failed = "Check the server log."
 reason_noSpace = "Not enough disk space."
 
 reason_unhealthy = "Repository verification required."
+
+restore = "Restore"
+
+cancelRestore = "Cancel restore"
+
+restorePrompt = "Run 'backup confirm' to restore {id} on restart."
+
+overwritePrompt = "Run 'backup confirm' to restore {id} and discard the current world on restart."
+
+preparing = "Preparing restore. Wait before restarting."
+
+waiting = "Restore ready. Restart now to apply it or run 'backup cancel'."
+
+restoreCancelled = "Restore cancelled."
+
+restored = "Restored {id}."
+
+originalSaved = "Previous world saved as {id}."
+
+interrupted = "Restore interrupted. The original world is still active."
+
+switchFailed = "World switch failed. The original world is still active."
+
+importFailed = "Check worlds/.endkeep-restore before continuing. {error}"
+
+restoreSuccess = "[EndKeep] World restored."
+
+restoreIssue = "[EndKeep] Restore needs attention. Check the server log."

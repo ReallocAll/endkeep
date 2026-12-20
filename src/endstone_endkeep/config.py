@@ -223,6 +223,7 @@ class EndKeepConfig:
     worker: WorkerConfig
     verify: VerifyConfig
     language: str = "en_US"
+    backup_before_restore: bool = True
     notify_admins: bool = True
     require_confirmation: bool = True
 
@@ -278,6 +279,9 @@ class EndKeepConfig:
         return cls(
             enabled=enabled,
             language=language,
+            backup_before_restore=flag(
+                _section(mapping, "restore") if "restore" in mapping else {}, "backup_before_restore", True
+            ),
             notify_admins=flag(
                 _section(mapping, "notifications") if "notifications" in mapping else {}, "notify_admins", True
             ),

@@ -28,7 +28,17 @@ from .verify import RepositoryVerifier, VerifyReport
 
 MaintenanceMode = Literal["FULL", "LOGIC_ONLY"]
 JobKind = Literal[
-    "maintenance", "pre_capture", "verify", "mutation", "export", "cancelled", "startup", "refresh", "stats"
+    "maintenance",
+    "pre_capture",
+    "verify",
+    "mutation",
+    "export",
+    "cancelled",
+    "startup",
+    "refresh",
+    "stats",
+    "restore",
+    "discard",
 ]
 
 
@@ -270,8 +280,6 @@ class RepositoryService:
         return accepted
 
     def _run_export(self, snapshot: str, profile: str | None = None) -> RepositoryJobResult:
-        from endstone_endkeep.offline.cli import command_restore
-
         exports = self.storage_root / "exports"
         if exports.is_symlink():
             raise ValueError("export directory must not be a symbolic link")
@@ -301,8 +309,14 @@ class RepositoryService:
         if destination.exists():
             raise FileExistsError(f"export already exists: {destination}")
 
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        return self._restore_to(snapshot, profile, destination)
+
+    def _restore_to(self, snapshot, profile, destination):
+        from endstone_endkeep.offline.cli import command_restore
+
         raw = self.storage_root / "raw" / snapshot
-        disk = export_root if self.export_path is not None else self.storage_root
+        disk = destination.parent
         if (raw / "snapshot.json").is_file():
             from ..staging.metadata import load_raw_snapshot
             from .catalog import restore_raw
