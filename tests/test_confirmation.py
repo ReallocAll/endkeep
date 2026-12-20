@@ -64,7 +64,7 @@ class CommandHarness:
 
     def __init__(self) -> None:
         self._repository = Repository()
-        self._runtime_config = SimpleNamespace(confirm_delete=True)
+        self._runtime_config = SimpleNamespace(require_confirmation=True)
         self._pending_mutations = {}
         self._capture = SimpleNamespace(busy=False, close=lambda: None)
         self._clock = None
@@ -162,7 +162,7 @@ def test_confirm_busy_preserves_preview_and_retry_is_safe() -> None:
 
 def test_direct_delete_of_pinned_backup_without_confirmation() -> None:
     harness = CommandHarness()
-    harness._runtime_config.confirm_delete = False
+    harness._runtime_config.require_confirmation = False
     sender = Sender("admin")
     assert harness.on_command(sender, SimpleNamespace(name="backup"), ["delete", "1"])
     assert harness._repository.mutations == [("delete", SNAPSHOT, 7)]
@@ -193,3 +193,14 @@ def test_fast_delete_keeps_label_after_worker_removes_row():
     harness._repository.start_mutation = finish
     harness.on_command(sender, cmd, ["confirm"])
     assert harness._mutation_label == '#1 "Test"'
+
+
+def test_cancel_own_confirmation_and_topic_help():
+    h = CommandHarness()
+    h._command_cancel = EndKeepPlugin._command_cancel.__get__(h)
+    sender = Sender("admin")
+    cmd = SimpleNamespace(name="backup")
+    for args in (["delete", "1"], ["cancel"], ["confirm"], ["help", "list"]):
+        h.on_command(sender, cmd, args)
+    assert not h._repository.mutations and not h._pending_mutations
+    assert "backup list pinned 2" in sender.messages[-1]

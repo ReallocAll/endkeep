@@ -45,8 +45,8 @@ export_path = "worlds"
 min_free_space_gib = 5
 
 [commands]
-# Set to false to run delete and rollover immediately.
-confirm_delete = true
+# Ask before delete, rollover, renumber and restore.
+require_confirmation = true
 
 [worker]
 # Maintenance priority: conservative, background, balanced or throughput.

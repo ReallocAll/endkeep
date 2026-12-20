@@ -97,3 +97,59 @@ allPinned = "更早的备份均已固定。"
 compressFirst = "请先运行 backup maintenance 压缩备份。"
 missingName = "请输入备份名称。"
 onlyCompressed = "无法删除仅剩的已压缩备份，请先压缩其他备份。"
+
+confirmationCancelled = "已撤销待确认的操作。"
+
+unknownTopic = "未知命令，请使用 backup help。"
+
+commandList = "备份：create、list、find、info、pin、unpin、rename、export、restore\n仓库：stats、prune、delete、rollover、renumber、maintenance、verify、freeze、unfreeze\n管理：status、confirm、cancel、gui、reload\n使用 backup help <命令> 查看示例。"
+
+topicHelp = "{description}\n用法：backup {usage}\n示例：backup {example}"
+
+usage_help = "查看命令用法。"
+
+usage_create = "创建备份，手动备份默认固定。"
+
+usage_list = "按时间倒序查看备份。"
+
+usage_find = "查找指定服务器时间及之前最近的备份。"
+
+usage_info = "查看备份详情。"
+
+usage_rename = "修改备份名称。"
+
+usage_pin = "保护备份，防止自动清理。"
+
+usage_unpin = "取消固定，允许自动清理。"
+
+usage_delete = "删除指定备份，包括固定备份。"
+
+usage_rollover = "删除指定压缩备份之前未固定的压缩备份。"
+
+usage_renumber = "重新分配备份编号。"
+
+usage_prune = "预览自动清理范围。"
+
+usage_export = "导出独立世界。"
+
+usage_verify = "校验备份，deep 同时校验内容。"
+
+usage_maintenance = "压缩备份，full 同时清理和校验。"
+
+usage_stats = "查看磁盘占用。"
+
+usage_status = "查看当前任务与备份状态。"
+
+usage_reload = "重载配置和语言文件。"
+
+usage_gui = "打开游戏内菜单。"
+
+usage_confirm = "确认自己待执行的操作。"
+
+usage_cancel = "撤销待确认操作、冻结请求或回档，或安全停止当前任务。"
+
+usage_freeze = "收到已冻结提示后再复制，完成后使用 backup unfreeze。"
+
+usage_unfreeze = "完成复制后恢复仓库写入。"
+
+usage_restore = "仅支持原生 Endstone。准备完成后重启生效，可使用 backup cancel 撤销。"

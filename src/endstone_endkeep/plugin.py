@@ -22,6 +22,33 @@ from .scheduler import EndKeepScheduler, ScheduleEvent, SchedulerState
 from .staging.raw import RawSnapshotStore
 from .ui import details, label, line, menu, summary
 
+HELP = {
+    "help": ("help [command]", "help restore"),
+    "create": ("create [name]", "create Before update"),
+    "list": ("list [page] OR list <manual/pinned/YYYY-MM-DD> [page] OR list all", "list pinned 2"),
+    "find": ("find <YYYY-MM-DD> [HH:MM]", "find 2026-12-19 16:30"),
+    "info": ("info <id>", "info 42"),
+    "rename": ("rename <id> <name>", "rename 42 Winter"),
+    "pin": ("pin <id>", "pin 42"),
+    "unpin": ("unpin <id>", "unpin 42"),
+    "delete": ("delete <id>", "delete 42"),
+    "rollover": ("rollover <id>", "rollover 42"),
+    "renumber": ("renumber", "renumber"),
+    "prune": ("prune", "prune"),
+    "export": ("export <id> [fast/balanced/compact]", "export 42"),
+    "verify": ("verify [deep]", "verify deep"),
+    "maintenance": ("maintenance [full]", "maintenance full"),
+    "stats": ("stats", "stats"),
+    "status": ("status", "status"),
+    "reload": ("reload", "reload"),
+    "gui": ("gui", "gui"),
+    "confirm": ("confirm", "confirm"),
+    "cancel": ("cancel", "cancel"),
+    "freeze": ("freeze", "freeze"),
+    "unfreeze": ("unfreeze", "unfreeze"),
+    "restore": ("restore <id>", "restore 42"),
+}
+
 
 def format_size(n):
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
@@ -49,7 +76,8 @@ class EndKeepPlugin(Plugin):
             "description": "Manage EndKeep backups",
             "usages": [
                 "/backup",
-                "/backup (status|stats|help|gui|prune|renumber|cancel|reload|confirm)<action: EndKeepBackupAction>",
+                "/backup (status|stats|gui|prune|renumber|cancel|reload|confirm)<action: EndKeepBackupAction>",
+                "/backup (help)<action: EndKeepHelp> [topic: message]",
                 "/backup (create)<action: EndKeepCreate> [name: message]",
                 "/backup (list)<action: EndKeepListAction> [filter: message]",
                 "/backup (find)<action: EndKeepFind> <time: message>",
@@ -152,7 +180,14 @@ class EndKeepPlugin(Plugin):
             self._pending_mutations.pop(self._confirmation_sender_key(sender), None)
         repo = self._repository
         if action == "help":
-            sender.send_message(t("help"))
+            topic = " ".join(args[1:]).strip().lower()
+            if not topic:
+                sender.send_message(t("commandList"))
+            elif topic in HELP:
+                usage, example = HELP[topic]
+                sender.send_message(t("topicHelp", description=t("usage_" + topic), usage=usage, example=example))
+            else:
+                sender.send_error_message(t("unknownTopic"))
             return True
         if action == "reload":
             self._command_reload(sender)
@@ -763,7 +798,7 @@ class EndKeepPlugin(Plugin):
             sender.send_error_message(tr(self, sender, key, error=exc))
             return
 
-        if operation != "renumber" and not self._runtime_config.confirm_delete:
+        if not self._runtime_config.require_confirmation:
             self._command_confirm(sender)
             return
         title = label(Catalog.resolve(repository.rows, snapshot)) if operation != "renumber" else ""
@@ -846,6 +881,9 @@ class EndKeepPlugin(Plugin):
         sender.send_message(tr(self, sender, "exporting", id=label(Catalog.resolve(repository.rows, snapshot))))
 
     def _command_cancel(self, sender: CommandSender) -> None:
+        if self._pending_mutations.pop(self._confirmation_sender_key(sender), None):
+            sender.send_message(tr(self, sender, "confirmationCancelled"))
+            return
         repository = self._repository
         if repository is None:
             sender.send_error_message(tr(self, sender, "busy"))
