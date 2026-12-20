@@ -86,3 +86,23 @@ Report repository and total storage separately, including cache, pending
 snapshots, exports and peak temporary space. Keep
 [historical results](benchmarks/2026-10-38-snapshots/benchmark.md) distinct
 from current-engine measurements.
+
+## Restore and freeze
+
+- On native Endstone, save a named point, then run `backup restore <id>`.
+  Cancel the prompt and verify that `backup confirm` does nothing. Repeat,
+  confirm and cancel after the ready message. Check that schedules resume.
+- Restore again. Add a scoreboard objective after the ready message, then
+  stop normally. Check the restored world after one restart. Compress the
+  new unpinned backup and restore it. The late objective must return.
+- Repeat with `restore.backup_before_restore = false` on a disposable world.
+  Check that the backup count stays unchanged and the staging folder is gone.
+- Force exit during preparation and before shutdown. Check the startup report,
+  the active world and the absence of another switch on the following restart.
+  Test insufficient import space and a blocked rename on NTFS. Preserve the
+  previous world if import or rollback cannot complete.
+- Request a freeze during capture. Wait for the frozen message, try a write
+  from a form opened earlier and copy the folder. Check the copy with the
+  offline tool. Unfreeze and verify a new backup succeeds.
+- Trigger an automatic task failure with and without administrators online.
+  Check late delivery, permission filtering, duplicate suppression and recovery.
