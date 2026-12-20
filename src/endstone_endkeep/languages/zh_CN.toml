@@ -202,8 +202,10 @@ switchFailed = "切换失败，仍使用原存档。"
 
 importFailed = "请检查 worlds/.endkeep-restore。{error}"
 
-restoreSuccess = "[EndKeep] 回档完成。"
-
 restoreIssue = "[EndKeep] 回档遇到问题，请查看服务器日志。"
 
 usageHint = "使用 backup help {command} 查看用法。"
+
+restoreNumber = "[EndKeep] 已恢复至备份 #{id}。"
+
+restoreNumbers = "[EndKeep] 已恢复至备份 #{id}，原存档已保存为备份 #{saved}。"

@@ -396,7 +396,7 @@ class EndKeepPlugin(Plugin):
         source_root = (Path.cwd() / "worlds").resolve()
         raw_store = RawSnapshotStore(storage_root, source_root)
         self._raw_store = raw_store
-        self._alerts = Alerts(self, Path(self.data_folder) / "alerts.json") if config.notify_admins else None
+        self._alerts = Alerts(self, Path(self.data_folder) / "alerts.json", enabled=config.notify_admins)
         capture = CaptureCoordinator(
             self,
             raw_store,
@@ -639,14 +639,17 @@ class EndKeepPlugin(Plugin):
             report = repository.restore_result
             if report:
                 key = report["key"]
+                restored = saved = None
                 if key == "restored":
-                    self._notify(None, key, id=label(Catalog.resolve(repository.rows, report["snapshot"])))
+                    restored = Catalog.resolve(repository.rows, report["snapshot"])
+                    self._notify(None, key, id=label(restored))
                     if report["saved"]:
-                        self._notify(None, "originalSaved", id=label(Catalog.resolve(repository.rows, report["saved"])))
+                        saved = Catalog.resolve(repository.rows, report["saved"])
+                        self._notify(None, "originalSaved", id=label(saved))
                 else:
                     self.logger.error(tr(self, None, key, error=report.get("error", "")))
                 if self._alerts:
-                    self._alerts.result(key)
+                    self._alerts.result(restored and restored["number"], saved and saved["number"])
             if repository is not None and repository.health.failed:
                 self._fault("maintenance", "unhealthy")
                 self.logger.critical(f"REPOSITORY FAILED: {repository.health.reason}; run /backup verify deep")

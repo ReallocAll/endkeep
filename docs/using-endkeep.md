@@ -85,7 +85,9 @@ in effect. Once the repository is frozen, use `/backup unfreeze`.
 
 Players with `endkeep.admin` receive in-game alerts when backups or maintenance
 fail and when the problem clears. Administrators who join later see unresolved
-failures. Check the server log for details and restore results.
+failures. If no administrator is online after a restore, EndKeep keeps the
+result across restarts until an administrator receives it. Backup numbers in
+these messages refer to the time of the restore. Check the server log for details.
 Set `notifications.notify_admins = false` to disable in-game alerts.
 
 ## Disk space and backup health

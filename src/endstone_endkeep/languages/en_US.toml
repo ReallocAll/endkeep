@@ -202,8 +202,10 @@ switchFailed = "World switch failed. The original world is still active."
 
 importFailed = "Check worlds/.endkeep-restore before continuing. {error}"
 
-restoreSuccess = "[EndKeep] World restored."
-
 restoreIssue = "[EndKeep] Restore needs attention. Check the server log."
 
 usageHint = "Run 'backup help {command}' for usage."
+
+restoreNumber = "[EndKeep] Restored backup #{id}."
+
+restoreNumbers = "[EndKeep] Restored backup #{id}. Previous world saved as #{saved}."
