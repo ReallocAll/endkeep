@@ -36,6 +36,7 @@ for pending captures, the cache and temporary files.
 - Pin important backups and let scheduled maintenance compress and clean up the rest.
 - Browse, verify and export backups from the [operator menu](docs/using-endkeep.md#in-game-menu) or console.
 - Use English, Simplified Chinese or a [custom translation](docs/configuration.md#languages).
+- [Restore on restart](docs/recovery.md#restore-on-restart) on native Endstone or [freeze writes](docs/recovery.md#copy-your-backups) for an external copy.
 - [Restore offline](docs/recovery.md#restore-without-endstone) even if the server cannot start.
 
 ## Installation

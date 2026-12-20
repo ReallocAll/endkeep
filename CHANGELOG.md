@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Restore on restart for native Endstone. Keep the previous world as an unpinned backup by default.
+- Freeze and resume repository writes for external copies.
+- Notify administrators about outstanding failures and recovery.
+- Show examples with `backup help <command>` and cancel pending confirmations and restores.
+
+### Changed
+
+- Migrate `commands.confirm_delete` to `commands.require_confirmation`. Setting it to false now also skips confirmation for renumbering and restore.
+
 ## [0.6.0] - 2026-12-19
 
 ### Added

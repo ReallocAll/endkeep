@@ -1,10 +1,11 @@
 # Recovery
 
+- [Restore on restart](#restore-on-restart) to replace the active world on native Endstone.
 - [Export online](#export-from-a-running-server) if the server is running.
 - [Restore offline](#restore-without-endstone) if Endstone won't start.
 - [Restore an uncompressed backup](#uncompressed-backups) if capture finished but maintenance did not.
 
-Both restore methods create a separate world. **Stop the server before
+Online export and offline restore create a separate world. **Stop the server before
 [switching worlds](#resume-backups).** Keep the original until recovery is confirmed.
 
 Online backups capture the files Bedrock makes available. A command can
@@ -13,14 +14,39 @@ scoreboard may show an earlier score. If a specific change must be present,
 check an exported copy on a separate server before replacing the original.
 Compression and deep verification cannot add changes that were still in memory.
 
+## Restore on restart
+
+Automatic restore supports native Endstone only. On compatibility layers,
+use online export or the offline recovery tool.
+
+1. Run `backup list` and check your choice with `backup info 7`.
+2. Run `backup restore 7`, then `backup confirm` if prompted. Scheduled tasks
+   pause while EndKeep prepares the replacement. Allow space for a complete world.
+3. **Wait for the ready message** before restarting normally. Use `backup status`
+   to check progress or `backup cancel` to withdraw the request before shutdown.
+4. Check the startup log and `backup list`. By default the final world at
+   shutdown becomes an unpinned backup. To keep it indefinitely, pin its number.
+
+If `restore.backup_before_restore` is false, the previous world is discarded
+after the switch. Keep that setting enabled unless you intend to lose changes.
+Do not change the world name, backup path or plugin while a restore is pending.
+A crash does not trigger another switch. If startup reports an import or switch
+problem, stop the server and preserve both the active world and
+`worlds/.endkeep-restore` before investigating. An import needs enough free
+space for the old world plus the configured reserve.
+
 ## Copy your backups
 
-Wait for active jobs to finish, stop Endstone and any offline tools, then
-copy the entire backup folder (`backups/` by default) off-server, including
-`repo/` and `raw/`. Keep the matching offline bundle.
+1. Stop any offline tools. Run `backup freeze` and **wait for confirmation**
+   that the repository is frozen. Players can keep playing.
+2. Copy the entire backup folder (`backups/` by default), including `repo/`
+   and `raw/`, to a separate location. Keep the matching offline bundle.
+3. Run `backup unfreeze` even if the copy fails. Scheduled tasks pause until
+   you unfreeze. For long transfers, take a filesystem snapshot while frozen
+   and upload that snapshot after resuming writes.
 
-For an online copy, use a consistent filesystem snapshot of the whole backup
-folder. Copying live files individually can mix repository revisions.
+If the server or plugin restarts during the copy, repeat the copy. You can
+also copy while Endstone and all offline tools are stopped.
 
 ## Export from a running server
 

@@ -108,7 +108,9 @@ Dotted names indicate TOML section and key, e.g. `capture.times`.
 | `language` | `en_US` | Console and fallback locale. Includes `zh_CN`. |
 | `capture.pin_manual` | `true` | Pin manual backups by default. |
 | `capture.skip_if_inactive` | `false` | Skip scheduled capture without player activity. |
-| `commands.confirm_delete` | `true` | Confirm delete and rollover. Renumbering always asks. |
+| `commands.require_confirmation` | `true` | Ask before delete, rollover, renumber and restore. |
+| `restore.backup_before_restore` | `true` | Keep the previous world as an unpinned backup. False discards it after the switch. |
+| `notifications.notify_admins` | `true` | Tell players with `endkeep.admin` about failures, recovery and restore results. |
 | `storage.export_path` | `worlds` | Parent folder for exported worlds. |
 | `enabled` | `true` | Enable scheduling and manual capture. |
 | `capture.times` | 12:00, 16:30, 20:30, 23:45 | Daily capture times. |

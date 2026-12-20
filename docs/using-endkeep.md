@@ -18,7 +18,7 @@ Run `/backup` as an operator. Choose **Create backup**, enter an optional
 name and check **Keep permanently** to protect it from automatic cleanup.
 Open **Browse backups** or filter by date (`YYYY-MM-DD`, server time),
 manual creation or pinned status. Select a backup to rename, pin, unpin,
-export or delete it. Deleting a pinned backup does not require unpinning it.
+export, restore or delete it. Deleting a pinned backup does not require unpinning it.
 
 **Export world** offers Fast, Balanced and Compact for compressed backups.
 Uncompressed backups copy directly. Use **Backup status** to refresh progress
@@ -36,7 +36,7 @@ a successful check reports 49 verified backups.
 
 ## Commands
 
-Use `/backup help` for all commands. Omit the slash in the console.
+Use `/backup help` for all commands or `/backup help restore` for a specific example. Omit the slash in the console.
 Use a number, the original timestamp ID or `latest` to select a backup.
 Deleting a backup leaves a gap in the numbering. Use the timestamp ID for
 scripts that must keep referring to the same backup after renumbering.
@@ -59,19 +59,27 @@ scripts that must keep referring to the same backup after renumbering.
 | `/backup rollover 7` | Remove earlier unpinned compressed backups. Choose a compressed target. |
 | `/backup maintenance full` | Compress, clean up and verify. Omit `full` for compression only. |
 | `/backup verify deep` | Verify compressed backup contents. |
-| `/backup cancel` | Request cancellation of active work. |
+| `/backup restore 7` | [Restore on the next normal restart](recovery.md#restore-on-restart). |
+| `/backup freeze` | Wait for writes to finish before [copying the repository](recovery.md#copy-your-backups). |
+| `/backup unfreeze` | Resume writes after copying. |
+| `/backup cancel` | Cancel a pending freeze, restore, confirmation or running task. |
 | `/backup reload` | Reload settings and language files while idle. |
 
 [Copy your backups](recovery.md#copy-your-backups) before removing history.
 By default, use `/backup confirm` from the same account or console to approve
-a deletion, rollover or renumbering. Repeat the original command if the
-backup list changes. Setting `commands.confirm_delete = false` makes delete and
-rollover immediate. Renumbering still requires confirmation. EndKeep protects
+a deletion, rollover, renumbering or restore. Repeat the command if the
+backup list changes. Upgrade preserves `commands.confirm_delete` as
+`commands.require_confirmation`. **A previous false setting now also skips
+confirmation for renumbering and restore.** EndKeep protects
 the last backup and the only compressed backup. If other backups are still
 uncompressed, run `/backup maintenance` before deleting the last compressed one.
 
 `/backup cancel` stops a running task at a safe point. Changes already committed
-remain in effect. To abandon a confirmation prompt, leave it unanswered.
+remain in effect. Use `/backup unfreeze` once frozen.
+
+Players with `endkeep.admin` receive alerts for outstanding failures even if
+they join later. Check the console for details. Set `notifications.notify_admins`
+to false to keep reports in the console only.
 
 ## Disk space and backup health
 
