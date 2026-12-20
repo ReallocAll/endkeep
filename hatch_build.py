@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import runpy
 import sysconfig
 from pathlib import Path
 
@@ -29,6 +30,21 @@ class CustomBuildHook(BuildHookInterface):
             raise RuntimeError("native engine bundle must contain all seven dependency license notices")
         include = build_data["force_include"]
         include[str(binary)] = f"endstone_endkeep/bin/{name}"
+        script = Path(self.root) / "build" / "endkeep.py"
+        runpy.run_path(str(Path(self.root) / "tools/build_offline.py"))["build"](script)
+        include[str(script)] = "endstone_endkeep/offline/recovery.txt"
+        other = binary.with_name("endkeep-replay" if os.name == "nt" else "endkeep-replay.exe")
+        if other.is_file():
+            include[str(other)] = f"endstone_endkeep/bin/{other.name}"
+            notices = sorted((bundle / "other-licenses").glob("*.txt"))
+            if {path.stem for path in notices} != required:
+                raise RuntimeError("missing cross-platform recovery license notices")
+            for notice in notices:
+                include[str(notice)] = f"endstone_endkeep/native-licenses/other-{notice.name}"
+        switch = binary.with_name("endkeep-switch.dll" if os.name == "nt" else "endkeep-switch.so")
+        if not switch.is_file():
+            raise FileNotFoundError(switch)
+        include[str(switch)] = f"endstone_endkeep/bin/{switch.name}"
         for license_file in licenses:
             include[str(license_file)] = f"endstone_endkeep/native-licenses/{license_file.name}"
         platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")

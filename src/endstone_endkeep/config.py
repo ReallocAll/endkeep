@@ -119,7 +119,12 @@ def reconcile_config_file(path: Path) -> bool:
     with path.open("r", encoding="utf-8") as stream:
         current = tomlkit.load(stream)
 
-    changed = _merge_missing(defaults, current)
+    commands = current.get("commands", {})
+    migrated = isinstance(commands, MutableMapping) and "confirm_delete" in commands
+    if migrated:
+        legacy = commands.pop("confirm_delete")
+        commands.setdefault("require_confirmation", legacy)
+    changed = _merge_missing(defaults, current) or migrated
     EndKeepConfig.from_mapping(current)
     if not _add_comments(defaults, current) and not changed:
         return False
@@ -218,7 +223,9 @@ class EndKeepConfig:
     worker: WorkerConfig
     verify: VerifyConfig
     language: str = "en_US"
-    confirm_delete: bool = True
+    backup_before_restore: bool = True
+    notify_admins: bool = True
+    require_confirmation: bool = True
 
     @classmethod
     def from_mapping(cls, mapping: Mapping[str, Any]) -> EndKeepConfig:
@@ -272,7 +279,15 @@ class EndKeepConfig:
         return cls(
             enabled=enabled,
             language=language,
-            confirm_delete=flag(_section(mapping, "commands") if "commands" in mapping else {}, "confirm_delete", True),
+            backup_before_restore=flag(
+                _section(mapping, "restore") if "restore" in mapping else {}, "backup_before_restore", True
+            ),
+            notify_admins=flag(
+                _section(mapping, "notifications") if "notifications" in mapping else {}, "notify_admins", True
+            ),
+            require_confirmation=flag(
+                _section(mapping, "commands") if "commands" in mapping else {}, "require_confirmation", True
+            ),
             capture=CaptureConfig(
                 _string_list(capture, "times"),
                 flag(capture, "pin_manual", True),

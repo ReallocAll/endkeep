@@ -40,7 +40,7 @@ def discover_native_binary(explicit: Path | None = None, *, adjacent: Path | Non
         if not path.exists():
             path = adjacent / native_executable_name()
         if not path.is_file():
-            raise FileNotFoundError(f"Missing {path.name}. Extract the entire ZIP first.")
+            raise FileNotFoundError(f"Missing {path.name}. Copy the bin folder alongside endkeep.py.")
         if os.name == "posix" and not os.access(path, os.X_OK):
             path.chmod(path.stat().st_mode | 0o100)
         return path.resolve(strict=True)

@@ -49,6 +49,9 @@ def smoke(storage: Path) -> None:
     )
     try:
         assert outcome(client)["kind"] == "startup"
+        assert client.recovery_error is None, client.recovery_error
+        assert (storage / "endkeep.py").is_file()
+        assert (storage / "bin" / binary.name).is_file()
         assert client.start_maintenance("LOGIC_ONLY")
         result = outcome(client)
         assert not result["maintenance"]["failures"], result

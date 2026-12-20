@@ -665,7 +665,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--repo",
         type=Path,
         default=None,
-        help="Repository path (default: discover plugins/endkeep/config.toml, otherwise backups/repo)",
+        help="Repository path (default: repo beside endkeep.py, or configured storage for the installed CLI)",
     )
     parser.add_argument(
         "--native-binary",
@@ -812,7 +812,10 @@ def _interactive(repo, binary):
 def main(argv: Sequence[str] | None = None, *, standalone_dir: Path | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    repo = (args.repo if args.repo is not None else _default_repository()).resolve()
+    repo = args.repo
+    if repo is None:
+        repo = standalone_dir / "repo" if standalone_dir is not None else _default_repository()
+    repo = repo.resolve()
     native_binary = None
     if args.command != "list":
         native_binary = discover_native_binary(args.native_binary, adjacent=standalone_dir)
@@ -820,13 +823,6 @@ def main(argv: Sequence[str] | None = None, *, standalone_dir: Path | None = Non
     if args.command is None:
         if not sys.stdin.isatty():
             parser.error("Specify a command when not using a terminal.")
-        if args.repo is None and standalone_dir is not None and not repo.exists():
-            for base in (Path.cwd(), standalone_dir, standalone_dir.parent):
-                candidates = (base / "backups" / "repo", base / "repo")
-                found = next((p for p in candidates if (p / "HEAD").is_file() or (p.parent / "raw").is_dir()), None)
-                if found:
-                    repo = found
-                    break
         return _interactive(repo, native_binary)
     if args.command in ("delete", "rollover"):
         return command_mutation(repo, args.command, args.snapshot, yes=args.yes, native_binary=native_binary)

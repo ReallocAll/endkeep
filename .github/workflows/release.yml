@@ -188,10 +188,17 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
         run: echo "Release commit and tag pushed; this workflow run will build and publish the assets."
 
+  engines:
+    if: needs.prepare.outputs.build == 'true'
+    needs: prepare
+    uses: ./.github/workflows/engines.yml
+    with:
+      ref: ${{ needs.prepare.outputs.ref }}
+
   package:
     name: Test & package (${{ matrix.os }})
     if: needs.prepare.outputs.build == 'true'
-    needs: prepare
+    needs: [prepare, engines]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -217,8 +224,7 @@ jobs:
             echo 'PYTHON=.venv/bin/python' >> "$GITHUB_ENV"
           fi
       - run: uv pip install --python "$PYTHON" -e ".[dev]"
-      - name: Build native engine
-        uses: ./.github/actions/native-engine
+      - uses: ./.github/actions/portable-engine
       - name: Lint, test and build assets
         run: |
           "$PYTHON" -m ruff check src tests tools hatch_build.py
@@ -238,8 +244,6 @@ jobs:
             rm dist/*.whl
             mv build/repaired-wheels/*.whl dist/
           fi
-          "$PYTHON" tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
-          mv build/endkeep-offline-*.zip dist/
       - name: Clean package restore smoke
         run: |
           "$PYTHON" tests/standalone_fixture.py build/fixture
@@ -255,18 +259,14 @@ jobs:
           "$SMOKE" tests/packaged_controller_smoke.py build/controller-smoke
           "$SMOKE" -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
           "$SMOKE" -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-            "$SMOKE" -m zipfile -e dist/endkeep-offline-*.zip build/offline-smoke
-          else
-            unzip -q dist/endkeep-offline-*.zip -d build/offline-smoke
-          fi
-          "$SMOKE" -IS build/offline-smoke/endkeep.py --repo build/fixture/repo restore build/offline-restored --profile compact
+          test -s build/controller-smoke/bin/endkeep-replay
+          test -s build/controller-smoke/bin/endkeep-replay.exe
+          "$SMOKE" -IS build/controller-smoke/endkeep.py --repo build/fixture/repo restore build/offline-restored --profile compact
       - uses: actions/upload-artifact@v7
         with:
           name: endkeep-release-${{ needs.prepare.outputs.version }}-${{ matrix.os }}
           path: |
             dist/*.whl
-            dist/*.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -292,12 +292,8 @@ jobs:
           merge-multiple: true
           path: assets
 
-      - name: Combine offline engines
-        run: |
-          python3 tools/build_offline.py --combine assets
-          rm assets/endkeep-offline-*.zip
       - name: Generate combined checksums
-        run: cd assets && sha256sum *.whl *.zip > SHA256SUMS
+        run: cd assets && sha256sum *.whl > SHA256SUMS
 
       - name: Extract release notes
         shell: bash
@@ -331,5 +327,4 @@ jobs:
             --title "v$VERSION" \
             --notes-file /tmp/release-notes.md \
             assets/*.whl \
-            assets/*.zip \
             assets/SHA256SUMS

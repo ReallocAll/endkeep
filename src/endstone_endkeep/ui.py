@@ -149,13 +149,13 @@ def menu(plugin, player, screen="main", page=0, selected=None, selector=None):
         content = details(plugin, player, selected)
         action = "unpin" if selected["pinned"] else "pin"
 
-        def remove(p):
+        def change(p, operation):
             if selected not in repo.rows:
                 p.send_error_message(t("stale"))
                 return
             sender_key = plugin._confirmation_sender_key(p)
             previous = plugin._pending_mutations.get(sender_key)
-            send(p, ["delete", key])
+            send(p, [operation, key])
             token = plugin._pending_mutations.get(sender_key)
             if token and token is not previous:
 
@@ -170,8 +170,13 @@ def menu(plugin, player, screen="main", page=0, selected=None, selector=None):
 
                 p.send_form(
                     ActionForm(
-                        t("delete"),
-                        label(selected),
+                        t(operation),
+                        t(
+                            "overwritePrompt"
+                            if operation == "restore" and not plugin._runtime_config.backup_before_restore
+                            else operation + "Prompt",
+                            id=label(selected),
+                        ),
                         [Button(t("back")), Button(t("confirm"))],
                         on_submit=lambda who, i: commit(who) if i == 1 else abort(who),
                         on_close=abort,
@@ -189,9 +194,21 @@ def menu(plugin, player, screen="main", page=0, selected=None, selector=None):
             ),
             (t("rename"), lambda p: go(p, "rename", page, selected)),
             (t(action), lambda p: send(p, [action, key])),
-            (t("delete"), remove),
+            (t("restore"), lambda p: change(p, "restore")),
+            (t("delete"), lambda p: change(p, "delete")),
             (t("back"), lambda p: go(p, "browse", page, fixed=selector)),
         ]
+
+    if screen == "main" and plugin._restoring:
+        current = repo.restore.pending or repo._future
+
+        def cancel_restore(p):
+            if plugin._restoring and current is (repo.restore.pending or repo._future):
+                send(p, ["cancel"])
+            else:
+                p.send_error_message(t("stale"))
+
+        choices.insert(0, (t("cancelRestore"), cancel_restore))
 
     def choose(p, i):
         if valid(p) and 0 <= i < len(choices):

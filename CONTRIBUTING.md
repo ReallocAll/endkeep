@@ -56,8 +56,9 @@ $env:ENDKEEP_NATIVE_REPLAY = "$env:ENDKEEP_NATIVE_BUNDLE\bin\endkeep-replay.exe"
 ```sh
 uv run --no-sync pytest
 uv run --no-sync python -m build --wheel
-uv run --no-sync python tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
 ```
 
-Test the wheel and offline archive without Amulet. See the
+Test the installed wheel and the recovery script it writes to backup storage
+without Amulet. Local builds include the host engine. CI adds the other
+platform's replay binary and license notices before building each wheel. See the
 [release workflow](.github/workflows/release.yml) for platform checks and Linux wheel repair.

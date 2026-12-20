@@ -65,4 +65,5 @@ def test_list_empty_and_extra_arguments() -> None:
     sender = Sender("admin")
     assert harness.on_command(sender, SimpleNamespace(name="backup"), ["list", "1"])
     assert sender.messages == ["No backups found."]
-    assert not harness.on_command(sender, SimpleNamespace(name="backup"), ["list", "1", "2"])
+    assert harness.on_command(sender, SimpleNamespace(name="backup"), ["list", "1", "2"])
+    assert "backup help list" in sender.errors[-1]

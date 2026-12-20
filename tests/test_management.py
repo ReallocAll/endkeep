@@ -92,6 +92,16 @@ def test_upgrade_comments_and_defaults_are_idempotent(tmp_path):
     assert settings["enabled"] is False
     assert settings["notes"] == "a\nenabled = true\nb"
     assert settings["capture"]["times"] == ["03:15"]
-    assert settings["capture"]["pin_manual"] and settings["commands"]["confirm_delete"]
+    assert settings["capture"]["pin_manual"] and settings["commands"]["require_confirmation"]
     assert not reconcile_config_file(path)
     assert path.read_text("utf-8") == contents
+
+
+def test_migrate_confirmation(tmp_path):
+    from endstone_endkeep.config import reconcile_config_file
+
+    path = tmp_path / "config.toml"
+    path.write_text("[commands]\nconfirm_delete = false\n")
+    assert reconcile_config_file(path)
+    assert tomllib.loads(path.read_text())["commands"] == {"require_confirmation": False}
+    assert not reconcile_config_file(path)

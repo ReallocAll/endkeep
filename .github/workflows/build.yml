@@ -15,7 +15,13 @@ permissions:
   contents: read
 
 jobs:
+  engines:
+    uses: ./.github/workflows/engines.yml
+    with:
+      ref: ${{ github.sha }}
+
   test:
+    needs: engines
     name: Lint, test & package
     runs-on: ubuntu-24.04
 
@@ -44,8 +50,7 @@ jobs:
       - name: Check formatting
         run: .venv/bin/ruff format --check src tests tools
 
-      - name: Build native contract-test executable
-        uses: ./.github/actions/native-engine
+      - uses: ./.github/actions/portable-engine
 
       - name: Test
         env:
@@ -59,9 +64,7 @@ jobs:
           .venv/bin/python -m auditwheel repair --plat manylinux_2_34_x86_64 dist/*.whl -w build/repaired-wheels
           rm dist/*.whl
           mv build/repaired-wheels/*.whl dist/
-          .venv/bin/python tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
-          mv build/endkeep-offline-*.zip dist/
-          (cd dist; sha256sum *.whl *.zip > SHA256SUMS)
+          (cd dist; sha256sum *.whl > SHA256SUMS)
 
       - name: Wheel smoke install
         run: |
@@ -85,18 +88,16 @@ jobs:
       - name: Standalone offline smoke
         run: |
           .venv/bin/python tests/standalone_fixture.py /tmp/endkeep-fixture
-          python3 -m zipfile -c build/fixture.zip /tmp/endkeep-fixture/repo
           uv venv /tmp/endkeep-offline-smoke --python 3.14
           /tmp/endkeep-offline-smoke/bin/python -m ensurepip --upgrade
-          unzip -q dist/endkeep-offline-linux_x86_64.zip -d build/offline-smoke
-          test -x build/offline-smoke/bin/endkeep-replay
+          test -x build/controller-smoke/bin/endkeep-replay
           /tmp/endkeep-offline-smoke/bin/python -c "import importlib.util; assert importlib.util.find_spec('amulet') is None"
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --help
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo list
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify 2>/tmp/endkeep-verify-progress.log
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --help
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo list
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify 2>/tmp/endkeep-verify-progress.log
           grep -q "Verifying objects:" /tmp/endkeep-verify-progress.log
           grep -q "100%" /tmp/endkeep-verify-progress.log
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-restored
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-restored
           /tmp/endkeep-wheel-smoke/bin/python -m endstone_endkeep.offline.cli --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-wheel-restored --profile compact
           test -f /tmp/endkeep-restored/level.dat
           test -d /tmp/endkeep-restored/db
@@ -110,17 +111,17 @@ jobs:
               storage / "raw" / "20261006-200000"
           )
           PY
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo delete 20261006-163000 --yes
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo rollover 20261006-200000 --yes
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify
-          /tmp/endkeep-offline-smoke/bin/python -IS build/offline-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-rolled
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo delete 20261006-163000 --yes
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo rollover 20261006-200000 --yes
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo verify
+          /tmp/endkeep-offline-smoke/bin/python -IS build/controller-smoke/endkeep.py --repo /tmp/endkeep-fixture/repo restore /tmp/endkeep-rolled
           test -d /tmp/endkeep-rolled/db
 
       - uses: actions/upload-artifact@v7
         with:
-          name: recovery-fixture
-          path: build/fixture.zip
+          name: recovery-Linux
+          path: build/controller-smoke
           retention-days: 1
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -128,13 +129,13 @@ jobs:
           name: endkeep-${{ github.run_id }}
           path: |
             dist/*.whl
-            dist/*.zip
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
 
 
   windows-native:
+    needs: engines
     name: Windows native build & package
     runs-on: windows-2025
     defaults:
@@ -151,8 +152,7 @@ jobs:
         run: |
           uv venv .venv --python 3.14
           uv pip install --python .venv/Scripts/python.exe -e ".[dev]"
-      - name: Build native engine
-        uses: ./.github/actions/native-engine
+      - uses: ./.github/actions/portable-engine
       - name: Run native regression suite
         run: |
           export ENDKEEP_NATIVE_REPLAY="$(cygpath -w "$PWD/build/native-bundle/bin/endkeep-replay.exe")"
@@ -160,8 +160,6 @@ jobs:
       - name: Package and smoke test
         run: |
           ENDKEEP_NATIVE_BUNDLE="$(cygpath -w "$PWD/build/native-bundle")" .venv/Scripts/python.exe -m build --wheel
-          .venv/Scripts/python.exe tools/build_offline.py --output build/endkeep-offline.py --native-bundle build/native-bundle
-          mv build/endkeep-offline-*.zip dist/
           .venv/Scripts/python.exe tests/standalone_fixture.py build/fixture
           uv venv build/wheel-smoke --python 3.14
           uv pip install --python build/wheel-smoke/Scripts/python.exe --no-deps dist/*.whl
@@ -170,43 +168,47 @@ jobs:
           .venv/Scripts/python.exe tests/standalone_fixture.py build/controller-smoke --raw-only
           build/wheel-smoke/Scripts/python.exe tests/packaged_controller_smoke.py build/controller-smoke
           build/wheel-smoke/Scripts/python.exe -m endstone_endkeep.offline.cli --repo build/fixture/repo restore build/wheel-restored --profile fast
-          build/wheel-smoke/Scripts/python.exe -m zipfile -e dist/endkeep-offline-win_amd64.zip build/offline-smoke
-          build/wheel-smoke/Scripts/python.exe -IS build/offline-smoke/endkeep.py --repo build/fixture/repo restore build/offline-restored --profile compact
-          (cd dist; sha256sum *.whl *.zip > SHA256SUMS)
+          build/wheel-smoke/Scripts/python.exe -IS build/controller-smoke/endkeep.py --repo build/fixture/repo restore build/offline-restored --profile compact
+          (cd dist; sha256sum *.whl > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recovery-Windows
+          path: build/controller-smoke
+          retention-days: 1
       - uses: actions/upload-artifact@v7
         with:
           name: endkeep-windows-${{ github.run_id }}
           path: |
             dist/*.whl
-            dist/*.zip
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
 
   offline:
-    name: Combined offline recovery (${{ matrix.os }})
+    name: Recover ${{ matrix.source }} backups on ${{ matrix.os }}
     needs: [test, windows-native]
     strategy:
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        include:
+          - os: ubuntu-24.04
+            source: Windows
+          - os: windows-2025
+            source: Linux
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          path: assets
-          merge-multiple: true
+          name: recovery-${{ matrix.source }}
+          path: copied backups
       - uses: astral-sh/setup-uv@v7
       - name: Recover with standard Python 3.9
         shell: bash
         run: |
-          python tools/build_offline.py --combine assets
-          python -m zipfile -e assets/endkeep-offline.zip offline
-          python -m zipfile -e assets/fixture.zip fixture
           uv venv --python 3.9 recovery
           PY=recovery/bin/python
           if [[ "$RUNNER_OS" == Windows ]]; then PY=recovery/Scripts/python.exe; fi
-          "$PY" -IS offline/endkeep.py --repo fixture/repo verify
-          "$PY" -IS offline/endkeep.py --repo fixture/repo restore restored
+          "$PY" -IS "copied backups/endkeep.py" list
+          "$PY" -IS "copied backups/endkeep.py" verify
+          "$PY" -IS "copied backups/endkeep.py" restore restored
           test -f restored/level.dat
           test -d restored/db

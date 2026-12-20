@@ -23,10 +23,22 @@ Set `language = "fr_FR"` at the top of the config for the console and run
 `/backup reload`. Keep keys unchanged. Invalid placeholders generate a warning.
 EndKeep adds missing built-in translations without overwriting edits.
 
+## Confirmations
+
+EndKeep asks before deleting backups, rolling over history, renumbering or
+restoring. Set `require_confirmation` to `false` to skip these prompts,
+including in the operator menu. Restore still waits for a normal restart.
+[Offline commands](recovery.md#offline-management) have their own prompts.
+
+```toml
+[commands]
+require_confirmation = true
+```
+
 ## Schedules
 
-Example: four captures, one afternoon maintenance run and full maintenance
-at 23:30.
+This schedule takes four backups a day, compresses at 12:30 and runs full
+maintenance at 23:30.
 
 ```toml
 [capture]
@@ -36,9 +48,9 @@ times = ["10:00", "14:00", "18:00", "22:00"]
 times = ["23:30", "12:30"]
 ```
 
-The first entry in `maintenance.times` runs full maintenance (processing,
-retention, cleanup and verification); the others only process snapshots.
-Order matters, not the earliest time.
+The first entry in `maintenance.times` runs full maintenance, including cleanup
+and verification. Later entries only compress backups. Keep the full run first
+even if it falls later in the day.
 
 Use unique, server-local 24-hour `HH:MM` strings with leading zeros and at
 least one entry per list. Missed scheduled times are skipped. When both
@@ -67,7 +79,7 @@ keep_last = 14
 ```
 
 Use non-negative integers, with at least one positive value. Zero disables
-that rule; the newest point is always retained. Shorter retention can
+that rule. EndKeep always keeps the newest backup. Shorter retention can
 delete history at the next full maintenance. [Copy your backups](recovery.md#copy-your-backups) first.
 
 ## Disk space
@@ -80,6 +92,7 @@ Allow space for more than the compressed repository:
 | `raw/` | Uncompressed backups, each roughly world-sized. |
 | `latest-state/` | Rebuildable cache, roughly world-sized; enabled by default. |
 | `work/` | Temporary processing files. |
+| `endkeep.py`, `bin/`, `endkeep-licenses/` | [Offline recovery tools](recovery.md#restore-without-endstone) and license notices. |
 
 EndKeep reserves 5 GiB by default in addition to the next capture's size.
 When pending count, age or free-space limits are reached, it tries to process
@@ -88,10 +101,7 @@ rather than deleting uncompressed data. Do not delete files from `raw/` or `repo
 
 Schedule maintenance more often if uncompressed backups accumulate. To reduce
 disk usage, disable `logical.cache_latest_state` at the cost of slower processing.
-With caching enabled, the next successful maintenance pass adds a range index
-to older caches automatically. Unchanged ranges skip reads from the previous
-world. EndKeep still scans the current world and can rebuild the cache from
-committed backups.
+EndKeep can rebuild the cache from compressed backups.
 
 Both storage paths may be absolute or relative to the server directory.
 Changing `storage.path` selects another repository. To move existing backups,
@@ -108,13 +118,15 @@ Dotted names indicate TOML section and key, e.g. `capture.times`.
 | `language` | `en_US` | Console and fallback locale. Includes `zh_CN`. |
 | `capture.pin_manual` | `true` | Pin manual backups by default. |
 | `capture.skip_if_inactive` | `false` | Skip scheduled capture without player activity. |
-| `commands.confirm_delete` | `true` | Confirm delete and rollover. Renumbering always asks. |
+| `commands.require_confirmation` | `true` | Ask before delete, rollover, renumber and restore. |
+| `restore.backup_before_restore` | `true` | [Save the previous world](recovery.md#restore-on-restart) as an unpinned backup. `false` discards it after the switch. |
+| `notifications.notify_admins` | `true` | Send [in-game alerts](using-endkeep.md#administrator-alerts) to players with `endkeep.admin`. |
 | `storage.export_path` | `worlds` | Parent folder for exported worlds. |
 | `enabled` | `true` | Enable scheduling and manual capture. |
 | `capture.times` | 12:00, 16:30, 20:30, 23:45 | Daily capture times. |
 | `maintenance.times` | 06:00, 18:30 | Maintenance times; first is full. |
 | `retention.keep_days` | 7 | Days of history to protect. |
-| `retention.keep_last` | 28 | Recent recovery points to protect. |
+| `retention.keep_last` | 28 | Recent unpinned backups to protect. |
 | `storage.path` | `backups` | Non-empty path, absolute or relative to the server directory. |
 | `storage.min_free_space_gib` | 5 | Free-space reserve (GiB, positive integer). |
 | `worker.priority` | `background` | `conservative`, `background`, `balanced`, `throughput`. |

@@ -77,3 +77,51 @@ def test_progress_without_site_packages(capsys):
     _progress_write("details")
     err = capsys.readouterr().err
     assert "100%" in err and "details" in err
+
+
+def test_recovery_files_follow_storage_and_refresh(tmp_path, monkeypatch):
+    from endstone_endkeep.offline import install
+
+    package = tmp_path / "plugin"
+    monkeypatch.setattr(install, "_PACKAGE", package)
+    storage = tmp_path / "custom backups"
+    storage.mkdir()
+    script = b'"""Standalone EndKeep offline repository management tool."""'
+    files = {
+        "offline/recovery.txt": script,
+        "bin/endkeep-replay": b"linux",
+        "bin/endkeep-replay.exe": b"windows",
+        "bin/endkeep-switch.dll": b"plugin only",
+        "native-licenses/zstd.txt": b"license",
+    }
+    for name, data in files.items():
+        path = package / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    install.install_recovery(storage)
+    target = storage / "endkeep.py"
+    assert target.read_bytes() == script
+    assert (storage / "endkeep-licenses/zstd.txt").read_bytes() == b"license"
+    assert not (storage / "bin/endkeep-switch.dll").exists()
+    target.touch()
+    stamp = target.stat().st_mtime_ns
+    (storage / "bin/endkeep-replay.exe").unlink()
+    (package / "bin/endkeep-replay").write_bytes(b"newer")
+    install.install_recovery(storage)
+    assert target.stat().st_mtime_ns == stamp
+    assert (storage / "bin/endkeep-replay.exe").read_bytes() == b"windows"
+    assert (storage / "bin/endkeep-replay").read_bytes() == b"newer"
+    target.write_bytes(b"unrelated")
+    with pytest.raises(FileExistsError):
+        install.install_recovery(storage)
+    assert target.read_bytes() == b"unrelated"
+
+
+def test_standalone_repo_is_relative_to_script_unless_explicit(tmp_path, monkeypatch):
+    from endstone_endkeep.offline import cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "command_list", lambda repo, **kwargs: repo)
+    storage = tmp_path / "copy"
+    assert cli.main(["list"], standalone_dir=storage) == storage / "repo"
+    assert cli.main(["--repo", "another", "list"], standalone_dir=storage) == tmp_path / "another"

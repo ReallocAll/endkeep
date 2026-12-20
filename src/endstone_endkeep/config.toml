@@ -45,8 +45,16 @@ export_path = "worlds"
 min_free_space_gib = 5
 
 [commands]
-# Set to false to run delete and rollover immediately.
-confirm_delete = true
+# Ask before delete, rollover, renumber and restore.
+require_confirmation = true
+
+[restore]
+# Save the final world as an unpinned backup. False discards it after the switch.
+backup_before_restore = true
+
+[notifications]
+# Tell administrators about failures and recovery in game.
+notify_admins = true
 
 [worker]
 # Maintenance priority: conservative, background, balanced or throughput.

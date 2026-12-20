@@ -97,3 +97,115 @@ allPinned = "All older backups are pinned."
 compressFirst = "Run 'backup maintenance' before rollover."
 missingName = "Enter a backup name."
 onlyCompressed = "Cannot delete the only compressed backup. Compress another backup first."
+
+confirmationCancelled = "Confirmation dismissed."
+
+unknownTopic = "Unknown command. Run 'backup help'."
+
+commandList = "Backups: create, list, find, info, pin, unpin, rename, export, restore\nStorage: stats, prune, delete, rollover, renumber, maintenance, verify, freeze, unfreeze\nControls: status, confirm, cancel, gui, reload\nRun backup help <command> for examples."
+
+topicHelp = "{description}\nUsage: backup {usage}\nExample: backup {example}"
+
+usage_help = "Show help for a command."
+
+usage_create = "Save a backup. Manual backups are pinned by default."
+
+usage_list = "Browse backups, newest first."
+
+usage_find = "Find the latest backup at or before server-local time."
+
+usage_info = "Show backup details."
+
+usage_rename = "Change a backup name."
+
+usage_pin = "Keep a backup through automatic cleanup."
+
+usage_unpin = "Allow automatic cleanup of a backup."
+
+usage_delete = "Remove one backup, even if pinned."
+
+usage_rollover = "Remove older unpinned compressed backups."
+
+usage_renumber = "Reassign backup numbers."
+
+usage_prune = "Preview automatic cleanup without deleting anything."
+
+usage_export = "Export a separate playable world."
+
+usage_verify = "Check backups. Use deep to check contents."
+
+usage_maintenance = "Compress backups. Full also cleans up and verifies."
+
+usage_stats = "Show storage usage."
+
+usage_status = "Show current tasks and backup status."
+
+usage_reload = "Reload configuration and translations."
+
+usage_gui = "Open the in-game menu."
+
+usage_confirm = "Approve your pending operation."
+
+usage_cancel = "Cancel a confirmation, pending freeze, restore or running task at a safe point."
+
+usage_freeze = "Wait for the frozen message before copying. Run backup unfreeze afterwards."
+
+usage_unfreeze = "Resume repository writes after copying."
+
+usage_restore = "Prepare a world on native Endstone. Restart when ready or use backup cancel."
+
+freezing = "Waiting for tasks to finish. Do not copy yet."
+
+frozen = "Repository frozen. You can copy it now. Run 'backup unfreeze' when done."
+
+unfrozen = "Repository writes resumed."
+
+notFrozen = "The repository is not frozen."
+
+captureAlert = "[EndKeep] Backup failed. {error}"
+
+captureRecovered = "[EndKeep] Backup succeeded again."
+
+maintenanceAlert = "[EndKeep] Maintenance failed. {error}"
+
+maintenanceRecovered = "[EndKeep] Maintenance succeeded again."
+
+reason_busy = "Another task is running."
+
+reason_failed = "Check the server log."
+
+reason_noSpace = "Not enough disk space."
+
+reason_unhealthy = "Repository verification required."
+
+restore = "Restore"
+
+cancelRestore = "Cancel restore"
+
+restorePrompt = "Run 'backup confirm' to restore {id} on restart."
+
+overwritePrompt = "Run 'backup confirm' to restore {id} and discard the current world on restart."
+
+preparing = "Preparing restore. Wait before restarting."
+
+waiting = "Restore ready. Restart now to apply it or run 'backup cancel'."
+
+restoreCancelled = "Restore cancelled."
+
+restored = "Restored {id}."
+
+originalSaved = "Previous world saved as {id}."
+
+interrupted = "Restore interrupted. The original world is still active."
+
+switchFailed = "World switch failed. The original world is still active."
+
+importFailed = "Check worlds/.endkeep-restore before continuing. {error}"
+
+restoreIssue = "[EndKeep] Restore needs attention. Check the server log."
+
+usageHint = "Run 'backup help {command}' for usage."
+
+restoreNumber = "[EndKeep] Restored backup #{id}."
+
+restoreNumbers = "[EndKeep] Restored backup #{id}. Previous world saved as #{saved}."
